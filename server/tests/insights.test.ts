@@ -22,10 +22,20 @@ it("counts real coverage and ranks three simulated closet additions without pers
   });
   expect(lowDegreeGarments[0].degree).toBeGreaterThanOrEqual(0);
   expect(recommendations).toHaveLength(3);
+  expect(new Set(recommendations.map((g: any) => g.slot)).size).toBe(3);
   for (const g of recommendations) {
     expect(g.unlockedOutfits).toBeGreaterThan(0);
-    expect(g.explanation).toContain("waist ~42cm");
-    expect(g.measurements).toMatchObject({ waistCm: 42, riseCm: 30 });
+    expect(g.name).toMatch(
+      /^(Lightweight|Midweight|Heavyweight)( [A-Z][a-z]+)+$/,
+    );
+    expect(g.explanation).toMatch(/~[\d.]+cm/);
+    expect(g.holesFilled).toBe(g.filledCells.length);
+    for (const cell of g.filledCells)
+      expect(
+        coverage.some(
+          (c: any) => c.hole && cell === c.occasion + "/" + c.weather,
+        ),
+      ).toBe(true);
   }
   const after = await (await f.app.request("/api/graph/overview")).json();
   expect(after.nodes).toEqual(before.nodes);
@@ -138,15 +148,46 @@ it("executes read Cypher, preserves columns on empty results, and rejects mutati
 });
 it("matches the predicted unlock count when the proposed garment joins the real closet", async () => {
   const response = await f.app.request("/api/insights/gaps");
-  const { recommendations } = await response.json();
-  const { unlockedOutfits, measurements, explanation, ...input } =
-    recommendations[0];
+  const { recommendations, coverage } = await response.json();
+  const {
+    unlockedOutfits,
+    measurements,
+    explanation,
+    holesFilled,
+    filledCells,
+    ...input
+  } = recommendations[0];
   const { garment } = await f.service.createGarment(input);
-  const paths = await f.store.runQuery<{ ids: string[] }>(catalogQuery());
+  const paths = await f.store.runQuery<{
+    ids: string[];
+    occasions: string[];
+    weathers: string[];
+  }>(catalogQuery());
   const actual = new Set(
     paths.rows
       .filter((row) => row.ids.includes(garment.id))
       .map((row) => JSON.stringify(row.ids)),
   );
   expect(actual.size).toBe(unlockedOutfits);
+  const closed = coverage
+    .filter(
+      (c: { hole: boolean; occasion: string; weather: string }) =>
+        c.hole &&
+        new Set(
+          paths.rows
+            .filter(
+              (r) =>
+                r.occasions.includes(c.occasion) &&
+                r.weathers.includes(c.weather),
+            )
+            .map((r) => JSON.stringify(r.ids)),
+        ).size >= 2,
+    )
+    .map(
+      (c: { occasion: string; weather: string }) =>
+        c.occasion + "/" + c.weather,
+    )
+    .sort();
+  expect(filledCells).toEqual(closed);
+  expect(holesFilled).toBe(closed.length);
 });

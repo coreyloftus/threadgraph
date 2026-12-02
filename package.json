@@ -1,5 +1,6 @@
 {
   "name": "threadgraph",
+  "engines": { "node": ">=20" },
   "private": true,
   "type": "module",
   "workspaces": [

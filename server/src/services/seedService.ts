@@ -7,7 +7,7 @@ import { flatLay } from "./flatLay.js";
 import { descriptor } from "../domain/embeddings.js";
 import { embedText } from "./aiService.js";
 import { GarmentService } from "./garmentService.js";
-import { OutfitService } from "./outfitService.js";
+import { localDate, OutfitService } from "./outfitService.js";
 export async function seedDemo(store: RelateStore, photoDir = config.photoDir) {
   const garments = new GarmentService(store, photoDir),
     outfits = new OutfitService(store);
@@ -39,7 +39,7 @@ export async function seedDemo(store: RelateStore, photoDir = config.photoDir) {
         garmentIds: pieces.map(id),
         occasion: i % 2 ? "work" : "casual",
         weather: "cool",
-        date: date.toISOString().slice(0, 10),
+        date: localDate(date),
         rating: 4,
       });
     }

@@ -80,6 +80,7 @@ export type Outfit = {
   garments: Piece[];
   garmentIds: string[];
   score: Record<string, number>;
+  constraints: { matched: string[]; relaxed: string[] };
   stylistNote: string;
   subgraph: Graph;
 };

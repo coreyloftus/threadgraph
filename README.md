@@ -10,9 +10,9 @@ Use Node.js 24 and npm. From the repository root:
 npm install && npm run seed && npm run dev
 ```
 
-Open **http://localhost:5173**. Vite proxies the API and garment photos to Hono on port 3001. For a single process, run `npm start` and open **http://localhost:3001**. Start builds the frontend and initializes an empty store. The explicit seed command replaces the local demo wardrobe, so stop the server before reseeding.
+Open **http://localhost:5173**. Vite proxies the API and garment photos to Hono on port 3001. For a single process, run `npm start` and open **http://localhost:3001**. Start builds the frontend and auto-seeds a 24-garment demo wardrobe when ./data/wardrobe is empty. No API key is required. The app has no authentication and is intended for local use or a trusted LAN. The explicit seed command replaces the local demo wardrobe, so stop the server before reseeding.
 
-The offline mode includes photo drafts, deterministic 256-dimensional embeddings, and stylist notes derived from graph properties. Copy your optional `GEMINI_API_KEY` into a root `.env` for live photo analysis, embeddings, and notes. Seed with the same AI settings you use for recommendations. Set `AI_MODE=offline` to force local processing.
+The offline mode includes photo drafts, deterministic 256-dimensional hashed attribute vectors, and stylist notes derived from graph properties. Copy your optional `GEMINI_API_KEY` into a root `.env` for Gemini Vision photo analysis, semantic embeddings, and stylist notes. Seed with the same AI settings you use for recommendations. Set `AI_MODE=offline` to force local processing.
 
 ## Architecture
 
@@ -84,13 +84,14 @@ A greedy set-cover pass uses those paths to cover trip conditions within the ite
 The committed single-file store contains 24 garments, six wear events, and an explicit pair clash. The 24 local illustrations work without image hosting. The following commands use the Relate CLI:
 
 ```sh
+curl -sSfL https://relatedb.ai/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 relate -d ./data/demo-wardrobe.rl "MATCH (g:Garment) RETURN g.slot,count(*) ORDER BY g.slot"
 relate -d ./data/demo-wardrobe.rl "MATCH ()-[r:LAYERS_OVER]->() RETURN count(r) AS edges,avg(r.chestEaseCm) AS avgEaseCm"
 relate -d ./data/demo-wardrobe.rl "MATCH (o:Garment {category:'harrington'})-[r:PROPORTION_PAIRS]->(b:Garment {category:'chinos'}) RETURN o.name,b.name,r.reason"
 ```
 
-Run `npm run export-bundle` to snapshot the current local wardrobe. The exporter looks in `~/.local/bin` and PATH before using the embedded SDK.
+Run `npm run seed && npm run export-bundle` before committing `data/demo-wardrobe.rl`. The exporter looks in `~/.local/bin` and PATH before using the embedded SDK.
 
 ### Connect an MCP client
 
@@ -104,6 +105,12 @@ The CLI follows commits on the live store in read-only mode and serves streamabl
 
 ```sh
 export THREADGRAPH_BASIC="$(tr -d '\n' < data/wardrobe.auth-token | base64 | tr -d '\n')"
+```
+
+Register the live server with Claude Code from that shell:
+
+```sh
+claude mcp add --transport http threadgraph http://127.0.0.1:7475/mcp --header "Authorization: Basic ${THREADGRAPH_BASIC}"
 ```
 
 Use `Basic ${THREADGRAPH_BASIC}` as the Authorization header in clients supporting environment substitution. If you supplied `RELATE_AUTH`, encode that credential instead.

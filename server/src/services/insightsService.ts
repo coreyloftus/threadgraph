@@ -94,7 +94,11 @@ function virtualCandidates(closet: Garment[]) {
               : w !== "hot",
         );
         result.push({
-          name: `${fabricWeight} ${primaryColor} ${slot.replace("_", " ")}`,
+          name: [fabricWeight + "weight", primaryColor, slot]
+            .join("_")
+            .split("_")
+            .map((word) => word[0].toUpperCase() + word.slice(1))
+            .join(" "),
           category: slot,
           slot,
           primaryColor,
@@ -114,7 +118,11 @@ function virtualCandidates(closet: Garment[]) {
   }
   return result;
 }
-async function simulate(c: QuerySession, closet: Garment[]) {
+async function simulate(
+  c: QuerySession,
+  closet: Garment[],
+  holes: Map<string, number>,
+) {
   const ranked = [];
   // Each batch replaces one slot only. Every returned path therefore contains exactly one virtual garment.
   const specs = virtualCandidates(closet);
@@ -160,12 +168,24 @@ async function simulate(c: QuerySession, closet: Garment[]) {
     }
     const query = catalogQuery({ virtualSlot: slot });
     const counts = new Map<string, Set<string>>();
+    const gains = new Map<string, Map<string, Set<string>>>();
     const lookup = new Set(virtualIds);
     for (const row of (await c.queryAsync(query, { virtualIds }))
       .rows as Entry[]) {
       const v = row.ids.find((id) => lookup.has(id))!;
       if (!counts.has(v)) counts.set(v, new Set());
-      counts.get(v)!.add(outfitKey(row.ids));
+      const key = outfitKey(row.ids);
+      counts.get(v)!.add(key);
+      const cells = gains.get(v) ?? new Map<string, Set<string>>();
+      gains.set(v, cells);
+      for (const o of row.occasions)
+        for (const w of row.weathers) {
+          const cell = cellKey(o, w);
+          if (!holes.has(cell)) continue;
+          const paths = cells.get(cell) ?? new Set<string>();
+          paths.add(key);
+          cells.set(cell, paths);
+        }
     }
     for (const { id, ...garment } of candidates) {
       const unlockedOutfits = counts.get(id)?.size ?? 0;
@@ -180,11 +200,17 @@ async function simulate(c: QuerySession, closet: Garment[]) {
       ]
         .filter(Boolean)
         .join(", ");
+      const filledCells = [...(gains.get(id) ?? [])]
+        .filter(([cell, paths]) => paths.size + holes.get(cell)! >= 2)
+        .map(([cell]) => cell)
+        .sort();
       ranked.push({
         ...garment,
         measurements: { pitToPitCm, lengthCm, waistCm, riseCm, euSize },
         unlockedOutfits,
-        explanation: `This ${garment.name} completes ${unlockedOutfits} distinct compatible outfits with available garments. Target ${targets}.`,
+        holesFilled: filledCells.length,
+        filledCells,
+        explanation: `Adding ${garment.name} (${targets}) fills ${filledCells.length} occasion–weather ${filledCells.length === 1 ? "gap" : "gaps"} and unlocks ${unlockedOutfits} new ${unlockedOutfits === 1 ? "outfit" : "outfits"}.`,
       });
     }
     c.query("MATCH (g:Virtual) WHERE g.id IN $virtualIds DETACH DELETE g", {
@@ -194,7 +220,12 @@ async function simulate(c: QuerySession, closet: Garment[]) {
   return ranked
     .sort(
       (a, b) =>
-        b.unlockedOutfits - a.unlockedOutfits || a.name.localeCompare(b.name),
+        b.holesFilled - a.holesFilled ||
+        b.unlockedOutfits - a.unlockedOutfits ||
+        a.name.localeCompare(b.name),
+    )
+    .filter(
+      (g, i, all) => all.findIndex((other) => other.slot === g.slot) === i,
     )
     .slice(0, 3);
 }
@@ -356,7 +387,15 @@ export class InsightsService {
           engineMetrics: c.engineMetrics,
           lowDegreeGarments,
           coverage,
-          recommendations: await simulate(c, closet),
+          recommendations: await simulate(
+            c,
+            closet,
+            new Map(
+              coverage
+                .filter((c) => c.hole)
+                .map((c) => [cellKey(c.occasion, c.weather), c.count]),
+            ),
+          ),
         };
       },
       { rollback: true },

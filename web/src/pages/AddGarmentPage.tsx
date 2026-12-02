@@ -164,8 +164,13 @@ export default function AddGarmentPage({ reload }: { reload: () => void }) {
                 min="1"
                 max="5"
                 required
-                value={g.formality}
-                onChange={(e) => change("formality", Number(e.target.value))}
+                value={g.formality ?? ""}
+                onChange={(e) =>
+                  change(
+                    "formality",
+                    e.target.value ? e.target.valueAsNumber : undefined,
+                  )
+                }
               />
             </label>
           </div>

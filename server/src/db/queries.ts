@@ -106,11 +106,11 @@ WITH *, (p.score+q.score+coalesce(layerStrength,0)+coalesce(harmony,0))*6 AS col
  WHEN ($weather IN ['cool','cold'] OR $rain) AND shell.slot IN ['outerwear','mid_layer'] THEN 1 ELSE 0 END AS layerMatch
 WITH *, (occasionMatches+weatherMatches)*4.0/size(garments) AS context
 WITH [base.id,bottom.id,CASE WHEN shell.slot='outerwear' THEN shell.id ELSE null END] AS combo,
- {ids:[g IN garments | g.id], vibe:vibe,color:color,fitEase:fitEase,proportion:proportion,history:history,
+ {bottomId:bottom.id, outerwearId:CASE WHEN shell.slot='outerwear' THEN shell.id ELSE null END, ids:[g IN garments | g.id], vibe:vibe,color:color,fitEase:fitEase,proportion:proportion,history:history,
  recencyPenalty:recencyPenalty,rainBoost:rainBoost,context:context,occasionMatches:occasionMatches,
  weatherMatches:weatherMatches,layerMatch:layerMatch,
  total:vibe+color+fitEase+proportion+history+rainBoost+context-recencyPenalty} AS outfit
 ORDER BY ${ranking}
 WITH combo,head(collect(outfit)) AS outfit
-RETURN outfit ORDER BY ${ranking} LIMIT $limit`;
+RETURN outfit ORDER BY ${ranking} SKIP $offset LIMIT $limit`;
 }

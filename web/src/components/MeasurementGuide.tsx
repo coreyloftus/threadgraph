@@ -115,7 +115,12 @@ export default function MeasurementGuide({
             <input
               type="number"
               value={g.euSize ?? ""}
-              onChange={(e) => set("euSize", Number(e.target.value))}
+              onChange={(e) =>
+                set(
+                  "euSize",
+                  e.target.value ? e.target.valueAsNumber : undefined,
+                )
+              }
             />
           </label>
         )}

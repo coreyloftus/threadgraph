@@ -55,7 +55,19 @@ export function createApp(service = new GarmentService()) {
   app.onError((error, c) => {
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
-    if (error instanceof ZodError || error instanceof SyntaxError)
+    if (error instanceof ZodError)
+      return c.json(
+        {
+          error: "Invalid request",
+          details: error.issues
+            .map((i) =>
+              [i.path.join("."), i.message].filter(Boolean).join(": "),
+            )
+            .join(". "),
+        },
+        400,
+      );
+    if (error instanceof SyntaxError)
       return c.json({ error: "Invalid request", details: error.message }, 400);
     console.error(error);
     return c.json({ error: "Internal server error" }, 500);

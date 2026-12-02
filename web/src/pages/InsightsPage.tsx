@@ -18,6 +18,7 @@ type Gap = {
   unlockedOutfits: number;
 };
 type Plan = {
+  totalDistinctOutfits: number;
   packedGarments: Record<string, Piece[]>;
   outfitsPerGarment: number;
   schedule: {
@@ -30,7 +31,16 @@ type Plan = {
   uncoveredCells: string[];
 };
 export default function InsightsPage() {
-  const gaps = useData<{ recommendations: Gap[] }>("insights/gaps"),
+  const gaps = useData<{
+      recommendations: Gap[];
+      coverage: {
+        occasion: string;
+        weather: string;
+        count: number;
+        hole: boolean;
+      }[];
+      lowDegreeGarments: { id: string; name: string; degree: number }[];
+    }>("insights/gaps"),
     stats = useData<{
       nodeCounts: { type: string; count: number }[];
       orphans: { name: string }[];
@@ -55,9 +65,7 @@ export default function InsightsPage() {
         {gaps.data?.recommendations.map((g) => (
           <article key={g.name}>
             <h3>{g.name}</h3>
-            <small>
-              {title(g.slot)} · {g.primaryColor} · {g.fabricWeight}
-            </small>
+
             <p>{g.explanation}</p>
           </article>
         ))}
@@ -65,6 +73,55 @@ export default function InsightsPage() {
           <p>No simulated addition unlocked more outfits.</p>
         )}
       </section>
+      {gaps.data && (
+        <section className="card">
+          <h2>Occasion × weather coverage</h2>
+          <p>
+            Counts show distinct outfits. Cells with fewer than two outfits mark
+            a gap.
+          </p>
+          <div className="tablewrap">
+            <table className="heatmap">
+              <thead>
+                <tr>
+                  <th>Occasion</th>
+                  {weathers.map((w) => (
+                    <th key={w}>{title(w)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {occasions.map((o) => (
+                  <tr key={o}>
+                    <th scope="row">{title(o)}</th>
+                    {weathers.map((w) => {
+                      const cell = gaps.data!.coverage.find(
+                        (c) => c.occasion === o && c.weather === w,
+                      );
+                      return (
+                        <td
+                          key={w}
+                          className={cell?.hole ? "relaxed" : "matched"}
+                        >
+                          {cell?.count ?? "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3>Least-connected garments</h3>
+          <ul>
+            {gaps.data.lowDegreeGarments.map((g) => (
+              <li key={g.id}>
+                {g.name} · {g.degree ? `${g.degree} connections` : "Orphan"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <form
         className="card"
         onSubmit={async (e) => {
@@ -124,7 +181,11 @@ export default function InsightsPage() {
         <p role="status">{msg}</p>
         {plan && (
           <>
-            <h3>{plan.outfitsPerGarment.toFixed(1)} outfits per garment</h3>
+            <h3>
+              {plan.totalDistinctOutfits} outfits from{" "}
+              {Object.values(plan.packedGarments).flat().length} pieces ·{" "}
+              {plan.outfitsPerGarment.toFixed(1)}× ratio
+            </h3>
             {Object.entries(plan.packedGarments)
               .filter(([, v]) => v.length)
               .map(([s, v]) => (

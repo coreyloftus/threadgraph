@@ -8,7 +8,7 @@ const presets = {
   "Most versatile":
     "MATCH (g:Garment)-[r:LAYERS_OVER|PAIRS_WITH]-() RETURN g.name AS garment,count(r) AS connections ORDER BY connections DESC LIMIT 12",
   "Rain shell neighbors":
-    "MATCH (shell:Garment {name:'Black Packable Rain Shell'}) WITH shell.embedding AS vector MATCH (g:Garment) SEARCH g IN (VECTOR INDEX garment_embed FOR vector LIMIT 8) RETURN g.name AS garment,g.waterResistant AS rainReady",
+    "MATCH (shell:Garment {name:'Black Packable Rain Shell'}) WITH shell, shell.embedding AS vector MATCH (g:Garment) SEARCH g IN (VECTOR INDEX garment_embed FOR vector LIMIT 9) SCORE AS similarity WITH shell,g,similarity WHERE g.id <> shell.id RETURN similarity,g.name AS garment,g.waterResistant AS rainReady ORDER BY similarity DESC LIMIT 8",
   "Color harmonies":
     "MATCH (a:Color)-[h:HARMONIZES_WITH]->(b:Color) RETURN a.name AS color,b.name AS partner,h.scheme AS harmony ORDER BY color LIMIT 40",
   "Recent wear":
@@ -23,19 +23,28 @@ export default function GraphExplorerPage() {
   const { data, error } = useData<Graph & { relationshipTypes: string[] }>(
     "graph/overview",
   );
-  const [off, S] = useState<string[]>([]),
+  const [enabled, S] = useState<string[]>([
+      "LAYERS_OVER",
+      "PROPORTION_PAIRS",
+      "PAIRS_WITH",
+      "WORN_WITH",
+      "CLASHES_WITH",
+    ]),
     [q, Q] = useState(presets["Winter layering"]),
     [result, R] = useState<Result>(),
     [executed, X] = useState(""),
     [msg, M] = useState("");
-  const graph = useMemo(
-    () =>
-      data && {
-        ...data,
-        edges: data.edges.filter((e) => !off.includes(e.type)),
-      },
-    [data, off],
-  );
+  const graph = useMemo(() => {
+    if (!data) return;
+    const edges = data.edges.filter((e) => enabled.includes(e.type));
+    const connected = new Set(edges.flatMap((e) => [e.source, e.target]));
+    return {
+      edges,
+      nodes: data.nodes.filter(
+        (n) => n.type === "Garment" || connected.has(n.id),
+      ),
+    };
+  }, [data, enabled]);
   async function run(query: string) {
     M("Running query…");
     Q(query);
@@ -61,9 +70,15 @@ export default function GraphExplorerPage() {
           <>
             <Pills
               values={data.relationshipTypes}
-              selected={data.relationshipTypes.filter((x) => !off.includes(x))}
+              selected={data.relationshipTypes.filter((x) =>
+                enabled.includes(x),
+              )}
               change={(x) =>
-                S(off.includes(x) ? off.filter((v) => v !== x) : [...off, x])
+                S(
+                  enabled.includes(x)
+                    ? enabled.filter((v) => v !== x)
+                    : [...enabled, x],
+                )
               }
             />
             <SubgraphView graph={graph} />

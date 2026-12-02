@@ -43,7 +43,7 @@ export const feedback = z
         v.clashPair.every((x) => v.garmentIds.includes(x))),
     "Select two different outfit garments",
   );
-function localDate(d: Date) {
+export function localDate(d: Date) {
   return [
     d.getFullYear(),
     String(d.getMonth() + 1).padStart(2, "0"),
@@ -76,6 +76,8 @@ type Score = {
   total: number;
 };
 type Ranked = Score & {
+  bottomId: string;
+  outerwearId: string | null;
   ids: string[];
   layerMatch: number;
   weatherMatches: number;
@@ -106,21 +108,51 @@ export class OutfitService {
         anchor?.available === false
           ? ["Anchor garment is currently unavailable (in laundry)"]
           : [];
-      const result = await c.queryAsync(cypher, {
+      const params = {
         queryVector,
         weather,
         occasion,
         rain,
         anchor: anchorGarmentId ?? null,
         cutoff,
-        limit: input.limit,
-      });
-      const ranked = result.rows.map((r) => r.outfit as Ranked);
+        limit: input.limit * 5,
+      };
+      const selected: Ranked[] = [];
+      const deferred: Ranked[] = [];
+      for (
+        let offset = 0;
+        selected.length < input.limit;
+        offset += params.limit
+      ) {
+        const result = await c.queryAsync(cypher, { ...params, offset });
+        for (const { outfit } of result.rows) {
+          const row = outfit as Ranked;
+          const overlaps = selected.some(
+            (other) =>
+              row.ids.filter((id) => other.ids.includes(id)).length > 2 ||
+              (offset + result.rows.length >= 3 &&
+                row.outerwearId !== null &&
+                row.outerwearId === other.outerwearId &&
+                row.bottomId === other.bottomId),
+          );
+          if (!overlaps) selected.push(row);
+          else if (deferred.length < input.limit) deferred.push(row);
+          if (selected.length === input.limit) break;
+        }
+        if (result.rows.length < params.limit) break;
+      }
+      selected.push(...deferred.slice(0, input.limit - selected.length));
       const outfits = [];
-      for (const row of ranked) {
-        if (row.layerMatch !== ranked[0].layerMatch) break;
-        const { ids, layerMatch, weatherMatches, occasionMatches, ...score } =
-          row;
+      for (const row of selected) {
+        const {
+          bottomId,
+          outerwearId,
+          ids,
+          layerMatch,
+          weatherMatches,
+          occasionMatches,
+          ...score
+        } = row;
         const subgraph = graph(c, ids, true);
         const garments = ids.map(
           (id) => subgraph.nodes.find((n) => n.id === id)!.properties,

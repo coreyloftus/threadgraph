@@ -421,3 +421,46 @@ td {
     display: none;
   }
 }
+
+.constraints,
+.edge-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.8rem 0;
+}
+.constraints span {
+  border-radius: 1rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+}
+.matched {
+  background: #e1eee4;
+  color: #25523c;
+}
+.relaxed {
+  background: #fff0cb;
+  color: #744811;
+}
+.heatmap {
+  border-spacing: 3px;
+  border-collapse: separate;
+}
+.heatmap td {
+  text-align: center;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.heatmap th {
+  text-transform: capitalize;
+}
+.edge-legend span {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.78rem;
+}
+.edge-legend i {
+  width: 1rem;
+  height: 3px;
+}

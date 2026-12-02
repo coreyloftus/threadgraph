@@ -12,6 +12,7 @@ function Detail({ g, close }: { g: Piece; close: () => void }) {
   const [unit, set] = useState("cm");
   const { data, error } = useData<{
     neighbors: {
+      outgoing: boolean;
       type: string;
       name: string;
       slot: string;
@@ -76,8 +77,15 @@ function Detail({ g, close }: { g: Piece; close: () => void }) {
             <b>{n.name}</b> · {n.slot}
             <br />
             <small>
-              {n.type} ·{" "}
-              {n.properties.reason || n.properties.reasons?.join(", ")}
+              {n.type === "LAYERS_OVER"
+                ? `${n.outgoing ? "Layers over" : "Layers under"} ${n.name}`
+                : n.properties.reason ||
+                  n.properties.reasons?.join(", ") ||
+                  {
+                    WORN_WITH: "Worn together",
+                    USER_LIKES_PAIR: "Liked together",
+                  }[n.type] ||
+                  n.type.toLowerCase().replaceAll("_", " ")}
             </small>
           </p>
         ))}
