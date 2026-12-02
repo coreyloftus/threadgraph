@@ -2,7 +2,7 @@ import type { NodeValue, RelationshipValue } from "@relate/relate";
 import type { QuerySession } from "./relate.js";
 export function graph(c: QuerySession, ids?: string[], colors = false) {
   const select = ids
-    ? `WHERE n.id IN $ids ${colors ? "OR EXISTS { MATCH (g:Garment)-[:HAS_COLOR]->(n) WHERE g.id IN $ids }" : ""}`
+    ? `WHERE n.id IN $ids ${colors ? "OR EXISTS { MATCH (g:Garment)-[:HAS_COLOR|SUITS]->(n) WHERE g.id IN $ids }" : ""}`
     : "";
   const raw = c
     .query(`MATCH (n) ${select} RETURN n`, { ids: ids ?? [] })

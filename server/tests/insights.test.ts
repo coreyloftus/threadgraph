@@ -89,7 +89,7 @@ it("returns graph metrics and recent wear events", async () => {
     weather: "mild",
   });
   const stats = await (await f.app.request("/api/insights/stats")).json();
-  expectMetrics(stats.engineMetrics, 6);
+  expectMetrics(stats.engineMetrics, 7);
   const graph = await (await f.app.request("/api/graph/overview")).json();
   expect(graph.nodes.find((n: any) => n.type === "Outfit").label).toBe(
     "Outfit · " + stats.recentWearEvents[0].event.date,

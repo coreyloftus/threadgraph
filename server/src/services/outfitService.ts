@@ -187,62 +187,64 @@ export class OutfitService {
     };
   }
   log(input: z.infer<typeof wear>) {
-    return this.store.transaction((c) => {
-      const rows = members(c, input.garmentIds);
-      const outfitId = randomUUID(),
-        wearEventId = randomUUID();
-      c.query(
-        "CREATE (o:Outfit {id:$outfitId})-[:WORN_ON]->(e:WearEvent {id:$wearEventId,date:$date,occasion:$occasion,weather:$weather,rating:$rating})",
-        {
-          outfitId,
-          wearEventId,
-          date: input.date ?? localDate(new Date()),
-          occasion: input.occasion,
-          weather: input.weather,
-          rating: input.rating ?? null,
-        },
-      );
-      c.query(
-        "UNWIND $rows AS item MATCH (o:Outfit {id:$outfitId}),(g:Garment {id:item.id}) CREATE (o)-[:INCLUDES {slot:item.slot}]->(g)",
-        { rows, outfitId },
-      );
-      c.query(
-        `UNWIND $pairs AS pair MATCH (a:Garment {id:pair.a}),(b:Garment {id:pair.b})
+    return this.store.transaction((c) => this.logInTransaction(c, input));
+  }
+  logInTransaction(c: Connection, input: z.infer<typeof wear>) {
+    const rows = members(c, input.garmentIds);
+    const outfitId = randomUUID(),
+      wearEventId = randomUUID();
+    c.query(
+      "CREATE (o:Outfit {id:$outfitId})-[:WORN_ON]->(e:WearEvent {id:$wearEventId,date:$date,occasion:$occasion,weather:$weather,rating:$rating})",
+      {
+        outfitId,
+        wearEventId,
+        date: input.date ?? localDate(new Date()),
+        occasion: input.occasion,
+        weather: input.weather,
+        rating: input.rating ?? null,
+      },
+    );
+    c.query(
+      "UNWIND $rows AS item MATCH (o:Outfit {id:$outfitId}),(g:Garment {id:item.id}) CREATE (o)-[:INCLUDES {slot:item.slot}]->(g)",
+      { rows, outfitId },
+    );
+    c.query(
+      `UNWIND $pairs AS pair MATCH (a:Garment {id:pair.a}),(b:Garment {id:pair.b})
     MERGE (a)-[r:WORN_WITH]-(b)
     WITH r,coalesce(r.ratingCount,CASE WHEN r.avgRating IS NULL THEN 0 ELSE r.count END) AS ratings
     SET r.count=coalesce(r.count,0)+1,r.avgRating=CASE WHEN $rating IS NULL THEN r.avgRating ELSE (coalesce(r.avgRating,0)*ratings+$rating)*1.0/(ratings+1) END,
     r.ratingCount=ratings+CASE WHEN $rating IS NULL THEN 0 ELSE 1 END`,
-        { pairs: pairs(rows), rating: input.rating ?? null },
-      );
-      return { outfitId, wearEventId };
-    });
+      { pairs: pairs(rows), rating: input.rating ?? null },
+    );
+    return { outfitId, wearEventId };
   }
   feedback(input: z.infer<typeof feedback>) {
-    return this.store.transaction((c) => {
-      const rows = members(c, input.garmentIds);
-      if (input.verdict === "like") {
-        c.query(
-          `UNWIND $pairs AS pair MATCH (a:Garment {id:pair.a}),(b:Garment {id:pair.b})
+    return this.store.transaction((c) => this.feedbackInTransaction(c, input));
+  }
+  feedbackInTransaction(c: Connection, input: z.infer<typeof feedback>) {
+    const rows = members(c, input.garmentIds);
+    if (input.verdict === "like") {
+      c.query(
+        `UNWIND $pairs AS pair MATCH (a:Garment {id:pair.a}),(b:Garment {id:pair.b})
      MERGE (a)-[r:USER_LIKES_PAIR]-(b) SET r.count=coalesce(r.count,0)+1`,
-          { pairs: pairs(rows) },
-        );
-      } else {
-        const a = rows.find((r) => r.slot === "base_top") ?? rows[0];
-        const b =
-          rows.find((r) => r.slot === "bottom" && r.id !== a.id) ??
-          rows.find((r) => r.id !== a.id)!;
-        const [left, right] = input.clashPair ?? [a.id, b.id];
-        c.query(
-          "MATCH (a:Garment {id:$left}),(b:Garment {id:$right}) MERGE (a)-[r:CLASHES_WITH]-(b) SET r.reason=$reason,r.createdAt=coalesce(r.createdAt,$now)",
-          {
-            left,
-            right,
-            reason: input.reason ?? "User preference",
-            now: new Date().toISOString(),
-          },
-        );
-      }
-      return { verdict: input.verdict };
-    });
+        { pairs: pairs(rows) },
+      );
+    } else {
+      const a = rows.find((r) => r.slot === "base_top") ?? rows[0];
+      const b =
+        rows.find((r) => r.slot === "bottom" && r.id !== a.id) ??
+        rows.find((r) => r.id !== a.id)!;
+      const [left, right] = input.clashPair ?? [a.id, b.id];
+      c.query(
+        "MATCH (a:Garment {id:$left}),(b:Garment {id:$right}) MERGE (a)-[r:CLASHES_WITH]-(b) SET r.reason=$reason,r.createdAt=coalesce(r.createdAt,$now)",
+        {
+          left,
+          right,
+          reason: input.reason ?? "User preference",
+          now: new Date().toISOString(),
+        },
+      );
+    }
+    return { verdict: input.verdict };
   }
 }

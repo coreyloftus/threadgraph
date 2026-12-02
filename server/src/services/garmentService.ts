@@ -134,12 +134,7 @@ export class GarmentService {
       old = result.retry;
     }
   }
-  private save(
-    c: QuerySession,
-    id: string,
-    data: GarmentInput,
-    embedding: number[],
-  ) {
+  save(c: QuerySession, id: string, data: GarmentInput, embedding: number[]) {
     const garment = { ...data, id, embedding };
     c.query("MERGE (g:Garment {id:$id}) SET g += $garment", { id, garment });
     c.query(
@@ -255,13 +250,14 @@ export class GarmentService {
         { id },
       ).rows;
       const wears = c.query(
-        "MATCH (:Garment {id:$id})<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN count(DISTINCT w) AS count",
+        "MATCH (:Garment {id:$id})<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN DISTINCT w.id AS id,w.date AS date,w.occasion AS occasion ORDER BY date DESC",
         { id },
       ).rows;
       return {
         garment: publicGarment(row.garment as Garment),
         neighbors,
-        wearCount: wears[0].count,
+        wearCount: wears.length,
+        wearHistory: wears,
         engineMetrics: c.engineMetrics,
       };
     });

@@ -7,12 +7,16 @@
     "web"
   ],
   "scripts": {
-    "dev": "npm run dev -w server",
+    "dev": "concurrently -k \"npm run dev -w server\" \"npm run dev -w web\"",
     "start": "npm start -w server",
     "build": "npm run build --workspaces --if-present",
     "test": "npm test -w server",
     "seed": "tsx server/src/scripts/seed.ts",
     "export-bundle": "tsx server/src/scripts/exportBundle.ts",
-    "mcp": "relate serve --database ./data/wardrobe --read-only=live --mcp 7475"
+    "mcp": "tsx server/src/scripts/mcp.ts",
+    "prestart": "npm run build"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
   }
 }

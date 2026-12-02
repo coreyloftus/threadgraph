@@ -1,0 +1,124 @@
+# Threadgraph
+
+Threadgraph builds outfits from the clothes you own and their flat measurements. Try a rainy coffee date, open an outfit’s connections, and select a layering edge to see the chest ease behind the recommendation.
+
+## 30-second quickstart
+
+Use Node.js 24 and npm. From the repository root:
+
+```sh
+npm install && npm run seed && npm run dev
+```
+
+Open **http://localhost:5173**. Vite proxies the API and garment photos to Hono on port 3001. For a single process, run `npm start` and open **http://localhost:3001**. Start builds the frontend and initializes an empty store. The explicit seed command replaces the local demo wardrobe, so stop the server before reseeding.
+
+The offline mode includes photo drafts, deterministic 256-dimensional embeddings, and stylist notes derived from graph properties. Copy your optional `GEMINI_API_KEY` into a root `.env` for live photo analysis, embeddings, and notes. Seed with the same AI settings you use for recommendations. Set `AI_MODE=offline` to force local processing.
+
+## Architecture
+
+```text
+React 19 + Vite + Tailwind       Cytoscape inspector
+            |                          |
+            +--------- JSON API -------+
+                          |
+                      Hono / Node
+                          |
+      +-------------------+-------------------+
+      |                   |                   |
+   Garment intake     Outfit ranking      Closet insights
+   Photo + tags       Wear + feedback     Gaps + capsule
+      |                   |                   |
+      +-------------------+-------------------+
+                          |
+                  Embedded Relate store
+                    data/wardrobe/
+                     /          \
+           clone to .rl       read-only MCP
+```
+
+### Graph data model
+
+```text
+Garment --HAS_COLOR--> Color --HARMONIZES_WITH--> Color
+        --SUITS------> Occasion
+        --WEIGHT_FOR-> WeatherBand
+        --LAYERS_OVER / PROPORTION_PAIRS / PAIRS_WITH--> Garment
+        --WORN_WITH / USER_LIKES_PAIR / CLASHES_WITH---> Garment
+Outfit  --INCLUDES---> Garment
+        --WORN_ON----> WearEvent
+```
+
+The 58.5 cm Harrington and 58 cm zip hoodie leave only 0.5 cm of flat chest ease. That pair misses the 2.5 cm outer-over-mid minimum. The same jacket’s 64 cm length earns a high-rise proportion match with the 31 cm-rise olive chinos.
+
+## How Relate powers connected context
+
+**Outfit ranking.** The vector index retrieves available bases. The same query traverses measured layers, checks trouser and footwear compatibility, excludes clashes, and scores the remaining paths. This executable fragment accepts the app’s 256-dimensional `$queryVector`. Each result page exposes the full executed query and engine timings.
+
+```cypher
+MATCH (base:Garment)
+SEARCH base IN (VECTOR INDEX garment_embed FOR $queryVector
+  WHERE base.available = true AND base.slot = 'base_top' LIMIT 30)
+SCORE AS similarity
+MATCH path=(base)<-[:LAYERS_OVER*0..2]-(shell:Garment)
+WHERE all(n IN nodes(path) WHERE n.available)
+RETURN base.name, shell.name, similarity, length(path)
+ORDER BY similarity DESC LIMIT 10
+```
+
+**Gap finder.** The service runs `UNWIND $items AS item CREATE (g:Garment:Virtual) SET g += item` inside a rolled-back transaction. It computes the candidate’s real edges, enumerates complete paths that include it, and counts distinct outfits before returning its measurements.
+
+**Capsule packing.** The catalog query gets full compatible paths for the requested occasion and weather cells. Its per-path score includes this subquery:
+
+```cypher
+CALL (pieces) {
+  UNWIND pieces AS a
+  MATCH (a)-[r:PAIRS_WITH]->(b) WHERE b IN pieces
+  RETURN sum(r.score) AS pairStrength
+}
+```
+
+A greedy set-cover pass uses those paths to cover trip conditions within the item budget. The packing list includes a schedule, distinct outfits per garment, and any uncovered conditions.
+
+## For judges: inspect the persistent Relate store
+
+The committed single-file store contains 24 garments, six wear events, and an explicit pair clash. The 24 local illustrations work without image hosting. The following commands use the Relate CLI:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+relate -d ./data/demo-wardrobe.rl "MATCH (g:Garment) RETURN g.slot,count(*) ORDER BY g.slot"
+relate -d ./data/demo-wardrobe.rl "MATCH ()-[r:LAYERS_OVER]->() RETURN count(r) AS edges,avg(r.chestEaseCm) AS avgEaseCm"
+relate -d ./data/demo-wardrobe.rl "MATCH (o:Garment {category:'harrington'})-[r:PROPORTION_PAIRS]->(b:Garment {category:'chinos'}) RETURN o.name,b.name,r.reason"
+```
+
+Run `npm run export-bundle` to snapshot the current local wardrobe. The exporter looks in `~/.local/bin` and PATH before using the embedded SDK.
+
+### Connect an MCP client
+
+With the seeded app running, use a second terminal:
+
+```sh
+npm run mcp
+```
+
+The CLI follows commits on the live store in read-only mode and serves streamable HTTP on loopback port 7475. The script prints the client configuration. With default Relate authentication, export the generated credential in the shell that launches your MCP client:
+
+```sh
+export THREADGRAPH_BASIC="$(tr -d '\n' < data/wardrobe.auth-token | base64 | tr -d '\n')"
+```
+
+Use `Basic ${THREADGRAPH_BASIC}` as the Authorization header in clients supporting environment substitution. If you supplied `RELATE_AUTH`, encode that credential instead.
+
+## Verification
+
+```sh
+npm test
+npm --workspace server run typecheck
+npm --workspace web run typecheck
+npm run build
+```
+
+## Assets, licenses, and AI assistance
+
+The demo wardrobe and flat-lay SVGs were created for Threadgraph. The generator is in `server/src/services/flatLay.ts`. Third-party packages retain their respective licenses, including Cytoscape.js (MIT) and Lucide icons (ISC). AI coding assistance contributed to implementation, illustration generation code, tests, and documentation. Gemini is optional at runtime.
+
+**Devpost submission reminder:** add the `relate` GitHub topic to the repository.

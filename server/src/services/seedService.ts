@@ -1,0 +1,55 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join, basename } from "node:path";
+import { config } from "../config.js";
+import { measured, type RelateStore } from "../db/relate.js";
+import { demoGarments } from "./demoCatalog.js";
+import { flatLay } from "./flatLay.js";
+import { descriptor } from "../domain/embeddings.js";
+import { embedText } from "./aiService.js";
+import { GarmentService } from "./garmentService.js";
+import { OutfitService } from "./outfitService.js";
+export async function seedDemo(store: RelateStore, photoDir = config.photoDir) {
+  const garments = new GarmentService(store, photoDir),
+    outfits = new OutfitService(store);
+  await mkdir(photoDir, { recursive: true });
+  for (const g of demoGarments)
+    await writeFile(join(photoDir, basename(g.photoUrl!)), flatLay(g), {
+      flag: "wx",
+    }).catch((e) => {
+      if (e.code !== "EEXIST") throw e;
+    });
+  const id = (i: number) => "demo-" + demoGarments[i].category + "-" + i;
+  const embeddings: number[][] = [];
+  for (const g of demoGarments) embeddings.push(await embedText(descriptor(g)));
+  await store.transaction((conn) => {
+    const c = measured(conn);
+    demoGarments.forEach((g, i) => garments.save(c, id(i), g, embeddings[i]));
+    const history = [
+      [0, 6, 14, 19],
+      [2, 7, 15, 21],
+      [1, 10, 17, 20],
+      [5, 12, 15, 19],
+      [3, 9, 16, 21],
+      [4, 11, 16, 20],
+    ];
+    for (const [i, pieces] of history.entries()) {
+      const date = new Date();
+      date.setDate(date.getDate() - [1, 2, 5, 7, 10, 13][i]);
+      outfits.logInTransaction(conn, {
+        garmentIds: pieces.map(id),
+        occasion: i % 2 ? "work" : "casual",
+        weather: "cool",
+        date: date.toISOString().slice(0, 10),
+        rating: 4,
+      });
+    }
+    outfits.feedbackInTransaction(conn, {
+      garmentIds: [id(8), id(16)],
+      verdict: "dislike",
+      reason: "Prefer the zip hoodie with denim.",
+    });
+  });
+  return store.runQuery(
+    "MATCH (n) WITH count(n) AS nodes MATCH ()-[r]->() RETURN nodes,count(r) AS edges",
+  );
+}

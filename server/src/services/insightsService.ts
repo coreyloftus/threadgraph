@@ -406,6 +406,9 @@ export class InsightsService {
         leastWorn: read(
           "MATCH (g:Garment) OPTIONAL MATCH (g)<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(e:WearEvent) RETURN g.id AS id,g.name AS name,count(DISTINCT e) AS wears ORDER BY wears,name LIMIT 5",
         ),
+        orphans: read(
+          "MATCH (g:Garment) WHERE NOT EXISTS { MATCH (g)-[:PAIRS_WITH|LAYERS_OVER]-() } RETURN g.id AS id,g.name AS name ORDER BY name",
+        ),
         averageChestEaseCm:
           read(
             "MATCH ()-[r:LAYERS_OVER]->() RETURN avg(r.chestEaseCm) AS ease",

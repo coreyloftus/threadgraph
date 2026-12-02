@@ -69,9 +69,9 @@ export class RelateStore {
   private closing?: Promise<void>;
   private reads = new Set<Promise<unknown>>();
   private tail: Promise<void> = Promise.resolve();
-  constructor(path = config.dbPath) {
+  constructor(path = config.dbPath, options?: { readOnly?: boolean }) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = Database.open(path);
+    this.db = Database.open(path, options);
   }
   withWriteLock<T>(fn: () => T | Promise<T>): Promise<T> {
     if (this.closing)

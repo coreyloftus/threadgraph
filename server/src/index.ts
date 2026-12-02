@@ -5,7 +5,9 @@ import { ZodError } from "zod";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { config } from "./config.js";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { seedDemo } from "./services/seedService.js";
+import { root, config } from "./config.js";
 import { getStore } from "./db/relate.js";
 import { initSchema } from "./db/schema.js";
 import { garmentRoutes } from "./routes/garments.js";
@@ -41,6 +43,15 @@ export function createApp(service = new GarmentService()) {
       throw e;
     }
   });
+  for (const path of [
+    "/assets/*",
+    "/manifest.webmanifest",
+    "/icon.svg",
+    "/sw.js",
+  ])
+    app.get(path, serveStatic({ root: join(root, "web/dist") }));
+  for (const path of ["/", "/closet", "/add", "/insights", "/graph"])
+    app.get(path, serveStatic({ path: join(root, "web/dist/index.html") }));
   app.onError((error, c) => {
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
@@ -57,6 +68,11 @@ if (
 ) {
   const store = getStore();
   await initSchema(store);
+  if (
+    !(await store.runQuery("MATCH (g:Garment) RETURN count(g) AS count"))
+      .rows[0].count
+  )
+    await seedDemo(store);
   const server = serve({ fetch: createApp().fetch, port: config.PORT });
   const shutdown = () =>
     server.close(async () => {
