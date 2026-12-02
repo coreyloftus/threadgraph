@@ -24,7 +24,7 @@ function handle(wrapper: unknown) {
   return (wrapper as { handle: unknown }).handle;
 }
 export type Params = Record<string, ParamValue>;
-function normalize(value: unknown): unknown {
+export function normalize(value: unknown): unknown {
   if (typeof value === "bigint")
     return Number.isSafeInteger(Number(value))
       ? Number(value)
@@ -55,13 +55,17 @@ export class RelateStore {
     );
     return work;
   }
-  transaction<T>(fn: (c: Connection) => T | Promise<T>) {
+  transaction<T>(
+    fn: (c: Connection) => T | Promise<T>,
+    options: { rollback?: boolean } = {},
+  ) {
     return this.withWriteLock(async () => {
       const c = this.db.connect();
       try {
         c.begin();
         const value = await fn(c);
-        c.commit();
+        if (options.rollback) c.rollback();
+        else c.commit();
         return value;
       } catch (e) {
         c.rollback();

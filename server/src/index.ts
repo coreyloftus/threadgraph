@@ -10,10 +10,21 @@ import { getStore } from "./db/relate.js";
 import { initSchema } from "./db/schema.js";
 import { garmentRoutes } from "./routes/garments.js";
 import { GarmentService } from "./services/garmentService.js";
+import { outfitRoutes } from "./routes/outfits.js";
+import { insightsRoutes } from "./routes/insights.js";
+import { graphRoutes } from "./routes/graph.js";
+import { OutfitService } from "./services/outfitService.js";
+import { InsightsService } from "./services/insightsService.js";
 export function createApp(service = new GarmentService()) {
   const app = new Hono();
   app.get("/api/health", (c) => c.json({ status: "ok" }));
   app.route("/api/garments", garmentRoutes(service));
+  app.route("/api/outfits", outfitRoutes(new OutfitService(service.store)));
+  app.route(
+    "/api/insights",
+    insightsRoutes(new InsightsService(service.store)),
+  );
+  app.route("/api/graph", graphRoutes(service.store));
   app.get("/photos/:file", async (c) => {
     const name = c.req.param("file");
     if (!/^[\w-]+\.(jpg|jpeg|png|webp|svg)$/i.test(name)) return c.notFound();

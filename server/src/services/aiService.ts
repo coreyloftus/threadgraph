@@ -94,27 +94,31 @@ export async function embedText(text: string) {
   }
   return deterministicEmbed(text);
 }
-export async function generateStylistNote(subgraph: unknown, prompt: string) {
-  const facts = JSON.stringify(subgraph);
+type Evidence = {
+  edges: { type: string; properties: Record<string, unknown> }[];
+};
+export async function generateStylistNote(subgraph: Evidence, prompt: string) {
   if (ai) {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents:
-        "Write two sentences grounded only in these graph facts. Request: " +
-        prompt +
-        " Facts: " +
-        facts,
-    });
-    return response.text ?? "";
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-2.5-flash",
+        contents:
+          "Write two sentences using only the following outfit graph facts. Request: " +
+          prompt +
+          " Facts: " +
+          JSON.stringify(subgraph),
+      });
+      if (response.text?.trim()) return response.text.trim();
+    } catch {
+      /* Use the same local explanation when the provider is unavailable. */
+    }
   }
-  const reasons: string[] = [];
-  JSON.stringify(subgraph, (key, value) => {
-    if (
-      ["reason", "silhouetteRule", "colorScheme"].includes(key) &&
-      typeof value === "string"
-    )
-      reasons.push(value.replaceAll("_", " "));
-    return value;
-  });
-  return reasons.slice(0, 2).join(". ") + (reasons.length ? "." : "");
+  const edge = (type: string) =>
+    subgraph.edges.find((e) => e.type === type)?.properties;
+  const scheme = String(
+    edge("PAIRS_WITH")?.colorScheme ?? "coordinated",
+  ).replaceAll("_", " ");
+  const ease = edge("LAYERS_OVER")?.chestEaseCm;
+  const silhouette = edge("PROPORTION_PAIRS")?.silhouetteRule;
+  return `The color pairing follows a ${scheme} scheme. ${ease != null ? `The layer has ${ease} cm of chest ease` : silhouette ? `The cut gives the outfit ${silhouette}` : "The bottoms pair with both the top and the shoes"}.`;
 }
