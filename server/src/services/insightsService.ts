@@ -1,7 +1,6 @@
-import type { Connection } from "@relate/relate";
+import { measured, type QuerySession, type RelateStore } from "../db/relate.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { RelateStore } from "../db/relate.js";
 import { graph } from "../db/graph.js";
 import { catalogQuery } from "../db/queries.js";
 import {
@@ -115,7 +114,7 @@ function virtualCandidates(closet: Garment[]) {
   }
   return result;
 }
-async function simulate(c: Connection, closet: Garment[]) {
+async function simulate(c: QuerySession, closet: Garment[]) {
   const ranked = [];
   // Each batch replaces one slot only. Every returned path therefore contains exactly one virtual garment.
   const specs = virtualCandidates(closet);
@@ -128,6 +127,10 @@ async function simulate(c: Connection, closet: Garment[]) {
     c.query("UNWIND $items AS item CREATE (g:Garment:Virtual) SET g += item", {
       items: candidates,
     });
+    c.query(
+      "MATCH (g:Virtual),(c:Color) WHERE g.id IN $virtualIds AND c.name=g.primaryColor CREATE (g)-[:HAS_COLOR]->(c)",
+      { virtualIds },
+    );
     for (const [type, label, field] of [
       ["SUITS", "Occasion", "occasions"],
       ["WEIGHT_FOR", "WeatherBand", "weatherBands"],
@@ -168,11 +171,20 @@ async function simulate(c: Connection, closet: Garment[]) {
       const unlockedOutfits = counts.get(id)?.size ?? 0;
       if (!unlockedOutfits) continue;
       const { pitToPitCm, lengthCm, waistCm, riseCm, euSize } = garment;
+      const targets = [
+        pitToPitCm && `pit-to-pit ~${pitToPitCm}cm`,
+        lengthCm && `length ~${lengthCm}cm`,
+        waistCm && `waist ~${waistCm}cm`,
+        riseCm && `rise ~${riseCm}cm`,
+        euSize && `EU size ~${euSize}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
       ranked.push({
         ...garment,
         measurements: { pitToPitCm, lengthCm, waistCm, riseCm, euSize },
         unlockedOutfits,
-        explanation: `This ${garment.name} completes ${unlockedOutfits} distinct compatible outfits with available garments.`,
+        explanation: `This ${garment.name} completes ${unlockedOutfits} distinct compatible outfits with available garments. Target ${targets}.`,
       });
     }
     c.query("MATCH (g:Virtual) WHERE g.id IN $virtualIds DETACH DELETE g", {
@@ -279,12 +291,16 @@ function pack(rows: Entry[], input: z.infer<typeof trip>) {
     scheduled = new Set<string>();
   const schedule = Array.from({ length: input.days }, (_, i) => {
     const available = cells.filter((c) => covered.has(c));
-    if (!available.length)
+    if (!available.length) {
+      const [occasion, weather] = cells[i % cells.length].split("/");
       return {
         day: i + 1,
+        occasion,
+        weather,
         garmentIds: [],
         reason: "No compatible outfit within the packing limit",
       };
+    }
     const target =
       available.find(
         (c) =>
@@ -313,7 +329,8 @@ export class InsightsService {
   constructor(readonly store: RelateStore) {}
   gaps() {
     return this.store.transaction(
-      async (c) => {
+      async (conn) => {
+        const c = measured(conn);
         const lowDegreeGarments =
           c.query(`MATCH (g:Garment) OPTIONAL MATCH (g)-[r:PAIRS_WITH|LAYERS_OVER]-()
     RETURN g.id AS id,g.name AS name,count(r) AS degree ORDER BY degree,name LIMIT 5`).rows;
@@ -336,6 +353,7 @@ export class InsightsService {
           .query("MATCH (g:Garment) RETURN properties(g) AS g")
           .rows.map((r) => r.g as Garment);
         return {
+          engineMetrics: c.engineMetrics,
           lowDegreeGarments,
           coverage,
           recommendations: await simulate(c, closet),
@@ -345,7 +363,8 @@ export class InsightsService {
     );
   }
   capsule(input: z.infer<typeof trip>) {
-    return this.store.transaction(async (c) => {
+    return this.store.read(async (conn) => {
+      const c = measured(conn);
       const query = catalogQuery({ capsule: true });
       const rows = (
         await c.queryAsync(query, {
@@ -356,6 +375,7 @@ export class InsightsService {
       const { packed, ...plan } = pack(rows, input);
       const subgraph = graph(c, packed);
       return {
+        engineMetrics: c.engineMetrics,
         ...plan,
         packedGarments: Object.fromEntries(
           slots.map((slot) => [
@@ -370,13 +390,9 @@ export class InsightsService {
     });
   }
   stats() {
-    return this.store.transaction((c) => {
-      let elapsedMs = 0;
-      const read = (q: string) => {
-        const r = c.query(q);
-        elapsedMs += r.consume().elapsedMs;
-        return r.rows;
-      };
+    return this.store.read((conn) => {
+      const c = measured(conn);
+      const read = (q: string) => c.query(q).rows;
       return {
         nodeCounts: read(
           "MATCH (n) UNWIND labels(n) AS type RETURN type,count(*) AS count ORDER BY type",
@@ -397,7 +413,8 @@ export class InsightsService {
         recentWearEvents: read(
           "MATCH (o:Outfit)-[:WORN_ON]->(e:WearEvent) RETURN o.id AS outfitId,properties(e) AS event ORDER BY e.date DESC LIMIT 10",
         ),
-        elapsedMs,
+        elapsedMs: c.engineMetrics.elapsedMs,
+        engineMetrics: c.engineMetrics,
       };
     });
   }

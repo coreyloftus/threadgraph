@@ -1,4 +1,9 @@
-import { Database, type Connection, type ParamValue } from "@relate/relate";
+import {
+  Database,
+  type Connection,
+  type Result,
+  type ParamValue,
+} from "@relate/relate";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { config } from "../config.js";
@@ -36,6 +41,29 @@ export function normalize(value: unknown): unknown {
     );
   return value;
 }
+export const newMetrics = () => ({
+  elapsedMs: 0,
+  parseMs: 0,
+  planMs: 0,
+  executeMs: 0,
+  queries: 0,
+});
+export function measured(c: Connection, engineMetrics = newMetrics()) {
+  function record(result: Result) {
+    const summary = result.consume();
+    for (const key of ["elapsedMs", "parseMs", "planMs", "executeMs"] as const)
+      engineMetrics[key] += summary[key];
+    engineMetrics.queries++;
+    return result;
+  }
+  return {
+    engineMetrics,
+    query: (q: string, params?: Params) => record(c.query(q, params)),
+    queryAsync: async (q: string, params?: Params) =>
+      record(await c.queryAsync(q, params)),
+  };
+}
+export type QuerySession = ReturnType<typeof measured>;
 export class RelateStore {
   private readonly db: Database;
   private closing?: Promise<void>;
@@ -59,55 +87,75 @@ export class RelateStore {
     fn: (c: Connection) => T | Promise<T>,
     options: { rollback?: boolean } = {},
   ) {
-    return this.withWriteLock(async () => {
-      const c = this.db.connect();
-      try {
-        c.begin();
-        const value = await fn(c);
-        if (options.rollback) c.rollback();
-        else c.commit();
-        return value;
-      } catch (e) {
-        c.rollback();
-        throw e;
-      } finally {
-        disconnect(handle(c));
-      }
-    });
+    return this.withWriteLock(() =>
+      this.connected((c) => this.inTransaction(c, fn, options.rollback)),
+    );
   }
-  async runQuery<T = Record<string, unknown>>(
-    cypher: string,
-    params: Params = {},
-    options: { write?: boolean } = {},
+  private async inTransaction<T>(
+    c: Connection,
+    fn: (c: Connection) => T | Promise<T>,
+    rollback = false,
   ) {
-    const run = async () => {
-      const c = this.db.connect();
+    c.begin();
+    try {
+      const value = await fn(c);
+      if (rollback) c.rollback();
+      else c.commit();
+      return value;
+    } catch (error) {
       try {
-        const result = await c.queryAsync(cypher, params);
-        const { counters, elapsedMs, parseMs, planMs, executeMs } =
-          result.consume();
-        return {
-          rows: normalize(result.rows) as T[],
-          stats: counters,
-          elapsedMs,
-          parseMs,
-          planMs,
-          executeMs,
-          cypher,
-        };
-      } finally {
-        disconnect(handle(c));
+        c.rollback();
+      } catch {
+        /* Preserve the original failure. */
       }
-    };
+      throw error;
+    }
+  }
+  private async connected<T>(fn: (c: Connection) => T | Promise<T>) {
+    const c = this.db.connect();
+    try {
+      return normalize(await fn(c)) as T;
+    } finally {
+      disconnect(handle(c));
+    }
+  }
+  async read<T>(fn: (c: Connection) => T | Promise<T>) {
     if (this.closing) throw new Error("Relate store is closed");
-    if (options.write) return this.withWriteLock(run);
-    const read = run();
+    const read = this.connected((c) => this.inTransaction(c, fn));
     this.reads.add(read);
     try {
       return await read;
     } finally {
       this.reads.delete(read);
     }
+  }
+  runQuery<T = Record<string, unknown>>(
+    cypher: string,
+    params: Params = {},
+    options: { write?: boolean } = {},
+  ) {
+    const run = async (c: Connection) => {
+      const result = await c.queryAsync(cypher, params);
+      const {
+        counters: stats,
+        elapsedMs,
+        parseMs,
+        planMs,
+        executeMs,
+      } = result.consume();
+      return {
+        rows: result.rows as T[],
+        stats,
+        elapsedMs,
+        parseMs,
+        planMs,
+        executeMs,
+        cypher,
+      };
+    };
+    return options.write
+      ? this.withWriteLock(() => this.connected(run))
+      : this.read(run);
   }
   close() {
     return (this.closing ??= Promise.allSettled([

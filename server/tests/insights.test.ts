@@ -1,3 +1,4 @@
+import { expectMetrics } from "./metrics.js";
 import { afterEach, beforeEach, it, expect } from "vitest";
 import { catalogQuery } from "../src/db/queries.js";
 import { closet } from "./closet.js";
@@ -10,7 +11,10 @@ it("counts real coverage and ranks three simulated closet additions without pers
   const before = await (await f.app.request("/api/graph/overview")).json();
   const r = await f.app.request("/api/insights/gaps");
   expect(r.status).toBe(200);
-  const { coverage, recommendations, lowDegreeGarments } = await r.json();
+  const { coverage, recommendations, lowDegreeGarments, engineMetrics } =
+    await r.json();
+  expectMetrics(engineMetrics);
+  expectMetrics(before.engineMetrics, 2);
   expect(coverage).toHaveLength(30);
   expect(coverage.find((c: any) => c.weather === "hot")).toMatchObject({
     count: 2,
@@ -20,10 +24,12 @@ it("counts real coverage and ranks three simulated closet additions without pers
   expect(recommendations).toHaveLength(3);
   for (const g of recommendations) {
     expect(g.unlockedOutfits).toBeGreaterThan(0);
+    expect(g.explanation).toContain("waist ~42cm");
     expect(g.measurements).toMatchObject({ waistCm: 42, riseCm: 30 });
   }
   const after = await (await f.app.request("/api/graph/overview")).json();
-  expect(after).toEqual(before);
+  expect(after.nodes).toEqual(before.nodes);
+  expect(after.edges).toEqual(before.edges);
 });
 it("packs for the requested cells and schedules distinct outfits using only packed items", async () => {
   const r = await f.post("insights/capsule", {
@@ -34,6 +40,7 @@ it("packs for the requested cells and schedules distinct outfits using only pack
   });
   expect(r.status).toBe(200);
   const plan = await r.json();
+  expectMetrics(plan.engineMetrics, 3);
   const packed = plan.subgraph.nodes.map((n: any) => n.id);
   expect(packed.length).toBeLessThanOrEqual(6);
   expect(plan.uncoveredCells).toEqual([]);
@@ -65,6 +72,13 @@ it("reports uncovered cells when the packing limit prevents a complete outfit", 
       maxItems: 2,
     })
   ).json();
+  expect(plan.schedule[0]).toMatchObject({
+    day: 1,
+    occasion: "work",
+    weather: "cold",
+    garmentIds: [],
+    reason: expect.any(String),
+  });
   expect(plan.totalDistinctOutfits).toBe(0);
   expect(plan.uncoveredCells).toEqual(["work/cold"]);
 });
@@ -75,6 +89,11 @@ it("returns graph metrics and recent wear events", async () => {
     weather: "mild",
   });
   const stats = await (await f.app.request("/api/insights/stats")).json();
+  expectMetrics(stats.engineMetrics, 6);
+  const graph = await (await f.app.request("/api/graph/overview")).json();
+  expect(graph.nodes.find((n: any) => n.type === "Outfit").label).toBe(
+    "Outfit · " + stats.recentWearEvents[0].event.date,
+  );
   expect(stats.averageChestEaseCm).toBeGreaterThan(0);
   expect(stats.recentWearEvents).toHaveLength(1);
   expect(stats.nodeCounts).toContainEqual({ type: "Garment", count: 7 });
@@ -93,6 +112,17 @@ it("executes read Cypher, preserves columns on empty results, and rejects mutati
     columns: ["n"],
     rows: [],
   });
+  expect(
+    await (
+      await run("MATCH (g:Garment) WHERE g.name = 'set' RETURN g // delete")
+    ).json(),
+  ).toMatchObject({ rows: [], truncated: false });
+  const capped = await (
+    await run("MATCH (g:Garment) UNWIND range(1,501) AS i RETURN [g] AS nodes")
+  ).json();
+  expect(capped.truncated).toBe(true);
+  expect(capped.rows).toHaveLength(500);
+  expect(capped.rows[0].nodes[0].properties).not.toHaveProperty("embedding");
   for (const query of [
     "CREATE (:Example)",
     "MATCH (g:Garment) DETACH DELETE g",

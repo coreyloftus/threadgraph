@@ -30,7 +30,7 @@ export function createApp(service = new GarmentService()) {
     if (!/^[\w-]+\.(jpg|jpeg|png|webp|svg)$/i.test(name)) return c.notFound();
     try {
       const data = await readFile(join(service.photoDir, name));
-      const ext = name.split(".").pop();
+      const ext = name.split(".").pop()?.toLowerCase();
       return c.body(new Uint8Array(data), 200, {
         "Content-Type":
           "image/" + (ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext),

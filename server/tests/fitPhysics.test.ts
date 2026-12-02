@@ -62,3 +62,12 @@ it("produces repeatable unit vectors", () => {
   expect(v.length).toBe(256);
   expect(Math.hypot(...v)).toBeCloseTo(1);
 });
+
+it("rounds ease and hem measurements for display", () => {
+  expect(
+    layersOver(
+      { ...g, slot: "mid_layer", pitToPitCm: 56.24, lengthCm: 70.17 },
+      { ...g, lengthCm: 69 },
+    ),
+  ).toMatchObject({ chestEaseCm: 4.2, lengthDeltaCm: 1.2 });
+});

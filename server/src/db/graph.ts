@@ -1,5 +1,6 @@
-import type { Connection, NodeValue, RelationshipValue } from "@relate/relate";
-export function graph(c: Connection, ids?: string[], colors = false) {
+import type { NodeValue, RelationshipValue } from "@relate/relate";
+import type { QuerySession } from "./relate.js";
+export function graph(c: QuerySession, ids?: string[], colors = false) {
   const select = ids
     ? `WHERE n.id IN $ids ${colors ? "OR EXISTS { MATCH (g:Garment)-[:HAS_COLOR]->(n) WHERE g.id IN $ids }" : ""}`
     : "";
@@ -9,12 +10,29 @@ export function graph(c: Connection, ids?: string[], colors = false) {
   const keys = new Map(
     raw.map((n) => [n.elementId, String(n.properties.id ?? n.elementId)]),
   );
+  const outfitIds = raw
+    .filter((n) => n.labels.includes("Outfit"))
+    .map((n) => String(n.properties.id));
+  const dates = new Map(
+    outfitIds.length
+      ? c
+          .query(
+            "MATCH (o:Outfit)-[:WORN_ON]->(w:WearEvent) WHERE o.id IN $ids RETURN o.id AS id,min(w.date) AS date",
+            { ids: outfitIds },
+          )
+          .rows.map((r) => [r.id, r.date] as const)
+      : [],
+  );
   const nodes = raw.map((n) => {
     const { embedding, ...properties } = n.properties;
     return {
       id: keys.get(n.elementId)!,
       type: n.labels[0],
-      label: String(properties.name ?? properties.date ?? properties.id),
+      label: n.labels.includes("Outfit")
+        ? dates.get(properties.id)
+          ? `Outfit · ${dates.get(properties.id)}`
+          : "Outfit"
+        : String(properties.name ?? properties.date ?? properties.id),
       properties,
     };
   });

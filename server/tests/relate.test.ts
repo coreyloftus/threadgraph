@@ -34,3 +34,27 @@ it("seeds once and ranks available garments inside Relate", async () => {
     await store.close();
   }
 });
+
+it("normalizes transaction results and preserves the original rollback error", async () => {
+  const store = new RelateStore(":memory:");
+  try {
+    expect(
+      await store.transaction(
+        (c) => c.query("RETURN 9007199254740993 AS n").rows,
+      ),
+    ).toEqual([{ n: "9007199254740993" }]);
+    await expect(
+      store.transaction((c) => {
+        c.rollback();
+        throw new Error("operation failed");
+      }),
+    ).rejects.toThrow("operation failed");
+    await store.withWriteLock(async () => {
+      expect(await store.read((c) => c.query("RETURN 1 AS n").rows)).toEqual([
+        { n: 1 },
+      ]);
+    });
+  } finally {
+    await store.close();
+  }
+});

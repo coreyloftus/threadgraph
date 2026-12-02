@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { deterministicEmbed } from "../src/domain/embeddings.js";
+import { expectMetrics } from "./metrics.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { closet } from "./closet.js";
 let f: Awaited<ReturnType<typeof closet>>;
 beforeEach(async () => {
@@ -17,6 +19,7 @@ it("ranks water-resistant measured chains, with real graph evidence and timings"
   expect(cypher).toContain("VECTOR INDEX garment_embed");
   for (const field of ["elapsedMs", "parseMs", "planMs", "executeMs"])
     expect(engineMetrics[field]).toBeGreaterThanOrEqual(0);
+  expectMetrics(engineMetrics, 1 + 2 * outfits.length);
   const top = outfits[0];
   expect(top.garmentIds).toContain(item("shell").id);
   expect(top.score.rainBoost).toBeGreaterThan(0);
@@ -60,9 +63,11 @@ it("anchors a bottom or layer and excludes unavailable pieces immediately", asyn
   await f.service.updateGarment(item("shell").id, { available: false });
   for (const o of (await recommend()).outfits)
     expect(o.garmentIds).not.toContain(item("shell").id);
-  expect(
-    (await recommend({ anchorGarmentId: item("shell").id })).outfits,
-  ).toEqual([]);
+  const unavailable = await recommend({ anchorGarmentId: item("shell").id });
+  expect(unavailable.outfits).toEqual([]);
+  expect(unavailable.relaxed).toContain(
+    "Anchor garment is currently unavailable (in laundry)",
+  );
 });
 it("excludes a newly disliked pair across nonadjacent slots", async () => {
   const o = (await recommend()).outfits[0];
@@ -167,4 +172,56 @@ it("deduplicates mid-layer and shoe variants and honors the vector seed's laundr
   expect(after.outfits.length).toBeGreaterThan(0);
   for (const o of after.outfits)
     expect(o.garmentIds).not.toContain(item("tee").id);
+});
+
+it("scores the mean vibe of all outfit garments and layer-bottom pairs", async () => {
+  const shell = item("shell").id;
+  const query = { anchorGarmentId: shell };
+  const before = (await recommend(query)).outfits[0];
+  const vector = deterministicEmbed(" casual cold rain");
+  const { rows } = await f.store.runQuery<{ similarity: number }>(
+    "MATCH (g:Garment) WHERE g.id IN $ids RETURN vector.similarity.cosine(g.embedding,$v) AS similarity",
+    { ids: before.garmentIds, v: vector },
+  );
+  expect(before.score.vibe).toBeCloseTo(
+    (20 * rows.reduce((a, r) => a + r.similarity, 0)) / rows.length,
+  );
+  await f.store.runQuery(
+    "MATCH (l:Garment {id:$id})-[p:PAIRS_WITH]-(:Garment {slot:'bottom'}) SET p.score=p.score+1",
+    { id: shell },
+    { write: true },
+  );
+  const after = (await recommend(query)).outfits[0];
+  expect(after.score.color - before.score.color).toBeCloseTo(6);
+  await f.service.updateGarment(shell, { primaryColor: "navy" });
+  await f.service.updateGarment(item("jeans").id, { primaryColor: "black" });
+  expect((await recommend(query)).outfits).toEqual([]);
+});
+
+it("uses the local calendar day for wear and the recency cutoff", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(2026, 10, 28, 23, 59));
+    const ids = (await recommend({ weather: "warm" })).outfits[0].garmentIds;
+    await f.post("outfits/log", {
+      garmentIds: ids,
+      occasion: "casual",
+      weather: "warm",
+    });
+    expect(
+      (await f.store.runQuery("MATCH (w:WearEvent) RETURN w.date AS date"))
+        .rows,
+    ).toEqual([{ date: "2026-11-28" }]);
+    vi.setSystemTime(new Date(2026, 10, 29, 23, 59));
+    const ranked = await recommend({
+      weather: "warm",
+      excludeRecentlyWornDays: 2,
+    });
+    expect(
+      ranked.outfits.find((o: any) => o.garmentIds.join() === ids.join()).score
+        .recencyPenalty,
+    ).toBe(21);
+  } finally {
+    vi.useRealTimers();
+  }
 });

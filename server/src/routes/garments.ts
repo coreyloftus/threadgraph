@@ -25,9 +25,7 @@ export function garmentRoutes(service: GarmentService) {
           .optional(),
       })
       .parse(c.req.query());
-    return c.json({
-      garments: await service.list(filters as Record<string, string | boolean>),
-    });
+    return c.json(await service.list(filters));
   });
   app.post("/analyze", async (c) => {
     const form = await c.req.parseBody();

@@ -13,19 +13,22 @@ export function layersOver(outer: G, inner: G) {
           : null;
   if (!bounds || outer.pitToPitCm == null || inner.pitToPitCm == null)
     return null;
-  const chestEaseCm = outer.pitToPitCm - inner.pitToPitCm;
-  if (chestEaseCm < bounds[0] || chestEaseCm > bounds[1]) return null;
-  let score = chestEaseCm >= bounds[2] && chestEaseCm <= bounds[3] ? 1 : 0.78;
+  const ease = outer.pitToPitCm - inner.pitToPitCm;
+  const chestEaseCm = Math.round(ease * 10) / 10;
+  if (ease < bounds[0] || ease > bounds[1]) return null;
+  let score = ease >= bounds[2] && ease <= bounds[3] ? 1 : 0.78;
   const reasons = [`+${chestEaseCm}cm pit-to-pit ease`];
-  const lengthDeltaCm =
+  const lengthDelta =
     outer.lengthCm != null && inner.lengthCm != null
       ? outer.lengthCm - inner.lengthCm
       : null;
-  if (lengthDeltaCm != null) {
-    if (lengthDeltaCm >= -5 && lengthDeltaCm <= 18)
+  const lengthDeltaCm =
+    lengthDelta === null ? null : Math.round(lengthDelta * 10) / 10;
+  if (lengthDelta != null) {
+    if (lengthDelta >= -5 && lengthDelta <= 18)
       reasons.push(`clean hem framing (${lengthDeltaCm}cm)`);
     if (
-      lengthDeltaCm < -7 &&
+      lengthDelta < -7 &&
       !relaxed(outer) &&
       !outer.styleTags.includes("streetwear")
     ) {

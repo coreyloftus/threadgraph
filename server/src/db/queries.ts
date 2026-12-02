@@ -8,6 +8,9 @@ WITH *, nodes(path) + [bottom, shoe] AS pieces
 WHERE NOT EXISTS {
   MATCH (a:Garment)-[:CLASHES_WITH]->(b:Garment)
   WHERE a IN pieces AND b IN pieces
+} AND NOT EXISTS {
+  MATCH (layer:Garment)-[:HAS_COLOR]->(:Color)-[:CLASHES_WITH_COLOR]-(:Color)<-[:HAS_COLOR]-(bottom)
+  WHERE layer IN nodes(path) AND layer <> base
 }`;
 
 type CandidateSlot =
@@ -54,7 +57,7 @@ export function recommendQuery(anchored: boolean, accessory: boolean) {
     "outfit.layerMatch DESC, outfit.occasionMatches=size(outfit.ids) DESC, outfit.weatherMatches=size(outfit.ids) DESC, outfit.total DESC, outfit.ids";
   const seed = anchored
     ? `MATCH (anchor:Garment {id:$anchor, available:true}), (base:Garment {slot:'base_top',available:true})
-WITH anchor, base, vector.similarity.cosine(base.embedding,$queryVector) AS similarity`
+WITH anchor, base`
     : `MATCH (base:Garment)
 SEARCH base IN (VECTOR INDEX garment_embed FOR $queryVector WHERE base.available = true AND base.slot = 'base_top' LIMIT 30)
 SCORE AS similarity`;
@@ -73,14 +76,14 @@ WHERE ($weather <> 'warm' AND $weather <> 'hot' OR (size(nodes(path)) = 1 AND ba
   AND ($rain OR $weather <> 'mild' OR shell.slot <> 'outerwear' OR shell.fabricWeight = 'light')
 OPTIONAL MATCH (shell)-[prop:PROPORTION_PAIRS]->(bottom)
 OPTIONAL MATCH (base)-[:HAS_COLOR]->(:Color)-[h:HARMONIZES_WITH]->(:Color)<-[:HAS_COLOR]-(bottom)
-WITH base,bottom,shoe,shell,path,garments,p,q,prop,similarity,max(h.strength) AS harmony
+WITH base,bottom,shoe,shell,path,garments,p,q,prop,max(h.strength) AS harmony
 CALL (garments) {
  UNWIND garments AS g
  OPTIONAL MATCH (g)-[:SUITS]->(o:Occasion {name:$occasion})
  OPTIONAL MATCH (g)-[:WEIGHT_FOR]->(w:WeatherBand {name:$weather})
  OPTIONAL MATCH (g)<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(event:WearEvent)
  WITH g,o,w,max(event.date) AS lastWear
- RETURN count(o) AS occasionMatches,count(w) AS weatherMatches,
+ RETURN avg(vector.similarity.cosine(g.embedding,$queryVector))*20 AS vibe, count(o) AS occasionMatches,count(w) AS weatherMatches,
  sum(CASE WHEN lastWear >= $cutoff THEN 1 ELSE 0 END) AS recent
 }
 CALL (garments) {
@@ -88,7 +91,12 @@ CALL (garments) {
  OPTIONAL MATCH (a)-[r:WORN_WITH|USER_LIKES_PAIR]->(b) WHERE b IN garments
  RETURN sum(CASE WHEN type(r)='USER_LIKES_PAIR' THEN r.count ELSE CASE WHEN r.avgRating>=4 THEN r.avgRating/5.0 ELSE 0 END END) AS affinity
 }
-WITH *, similarity*20 AS vibe, (p.score+q.score+coalesce(harmony,0))*6 AS color,
+CALL (path,bottom) {
+ UNWIND nodes(path) AS layer
+ OPTIONAL MATCH (layer)-[pair:PAIRS_WITH]-(bottom) WHERE layer.slot IN ['mid_layer','outerwear']
+ RETURN sum(pair.score) AS layerStrength
+}
+WITH *, (p.score+q.score+coalesce(layerStrength,0)+coalesce(harmony,0))*6 AS color,
  reduce(s=0.0,r IN relationships(path) | s+r.score)*4 AS fitEase,
  coalesce(prop.score,0)*8 AS proportion,
  CASE WHEN affinity > 5 THEN 5 ELSE affinity END AS history,

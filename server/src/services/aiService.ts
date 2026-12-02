@@ -23,7 +23,7 @@ function offlineDraft(filename: string) {
   const match = categories.find(([pattern]) => new RegExp(pattern).test(hint));
   const slot = match?.[1] ?? "base_top";
   return GarmentDraftSchema.parse({
-    name: hint.trim() || "New garment",
+    name: hint.trim().slice(0, 200) || "New garment",
     slot,
     category: match?.[2] ?? "t_shirt",
     primaryColor:
@@ -60,24 +60,33 @@ export async function analyzeGarmentPhoto(
       aiMode: "offline" as const,
       measurementsApproximate: true,
     };
-  const result = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: [
-      {
-        text: "Describe this garment for an editable wardrobe draft. Suggest approximate defaults only, in flat centimeters.",
+  try {
+    const result = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [
+        {
+          text: "Describe this garment for an editable wardrobe draft. Suggest approximate defaults only, in flat centimeters.",
+        },
+        { inlineData: { mimeType, data: image.toString("base64") } },
+      ],
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: z.toJSONSchema(GarmentDraftSchema),
       },
-      { inlineData: { mimeType, data: image.toString("base64") } },
-    ],
-    config: {
-      responseMimeType: "application/json",
-      responseJsonSchema: z.toJSONSchema(GarmentDraftSchema),
-    },
-  });
-  return {
-    ...GarmentDraftSchema.parse(JSON.parse(result.text ?? "{}")),
-    aiMode: "gemini" as const,
-    measurementsApproximate: true,
-  };
+    });
+    return {
+      ...GarmentDraftSchema.parse(JSON.parse(result.text ?? "{}")),
+      aiMode: "gemini" as const,
+      measurementsApproximate: true,
+    };
+  } catch (error) {
+    return {
+      ...offlineDraft(filenameHint),
+      aiMode: "offline" as const,
+      measurementsApproximate: true,
+      aiError: error instanceof Error ? error.message : "Photo analysis failed",
+    };
+  }
 }
 export async function embedText(text: string) {
   if (ai) {

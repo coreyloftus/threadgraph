@@ -11,7 +11,7 @@ export async function closet() {
   const store = new RelateStore(":memory:");
   const service = new GarmentService(store);
   await initSchema(store);
-  const garments: Garment[] = [];
+  const garments: Omit<Garment, "embedding">[] = [];
   for (const [name, slot, pitToPitCm] of [
     ["tee", "base_top", 52],
     ["shirt", "base_top", 53],

@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { HTTPException } from "hono/http-exception";
-import type { Connection, ParamValue } from "@relate/relate";
+import type { ParamValue } from "@relate/relate";
 import { config } from "../config.js";
-import { getStore } from "../db/relate.js";
+import {
+  getStore,
+  measured,
+  newMetrics,
+  type QuerySession,
+} from "../db/relate.js";
 import {
   GarmentInputSchema,
   type Garment,
@@ -30,6 +35,9 @@ export function validatePhoto(file: File) {
     });
 }
 const missing = () => new HTTPException(404, { message: "Garment not found" });
+function publicGarment({ embedding, ...garment }: Garment) {
+  return garment;
+}
 export class GarmentService {
   constructor(
     readonly store = getStore(),
@@ -67,11 +75,17 @@ export class GarmentService {
     }
     let result;
     try {
+      const embedding = await embedText(descriptor(data));
       result = await this.store.transaction((c) =>
-        this.save(c, randomUUID(), {
-          ...data,
-          ...(owned ? { photoUrl: owned } : {}),
-        }),
+        this.save(
+          measured(c),
+          randomUUID(),
+          {
+            ...data,
+            ...(owned ? { photoUrl: owned } : {}),
+          },
+          embedding,
+        ),
       );
     } catch (e) {
       if (owned) await unlink(join(this.photoDir, owned.slice(8)));
@@ -89,34 +103,44 @@ export class GarmentService {
       .extend({ available: GarmentInputSchema.shape.available.removeDefault() })
       .partial()
       .parse(input);
-    return this.store.transaction(async (c) => {
-      const old = c.query(
+    const metrics = newMetrics();
+    const getGarment = (c: QuerySession) => {
+      const garment = c.query(
         "MATCH (g:Garment {id:$id}) RETURN properties(g) AS g",
         { id },
       ).rows[0]?.g as Garment | undefined;
-      if (!old) throw missing();
-      const { id: _, embedding, ...attrs } = old;
-      return this.save(
-        c,
-        id,
-        GarmentInputSchema.parse({ ...attrs, ...patch }),
-        descriptor(old) === descriptor({ ...attrs, ...patch })
-          ? embedding
-          : undefined,
-      );
-    });
+      if (!garment) throw missing();
+      return garment;
+    };
+    const merge = ({ id, embedding, ...attrs }: Garment) =>
+      GarmentInputSchema.parse({ ...attrs, ...patch });
+    let old = await this.store.read((conn) =>
+      getGarment(measured(conn, metrics)),
+    );
+    for (;;) {
+      const target = descriptor(merge(old));
+      const embedding =
+        descriptor(old) === target && old.embedding
+          ? old.embedding
+          : await embedText(target);
+      const result = await this.store.transaction((conn) => {
+        const c = measured(conn, metrics);
+        const current = getGarment(c);
+        const data = merge(current);
+        if (descriptor(data) !== target) return { retry: current } as const;
+        return { saved: this.save(c, id, data, embedding) } as const;
+      });
+      if (result.saved) return result.saved;
+      old = result.retry;
+    }
   }
-  private async save(
-    c: Connection,
+  private save(
+    c: QuerySession,
     id: string,
     data: GarmentInput,
-    existingEmbedding?: number[],
+    embedding: number[],
   ) {
-    const garment = {
-      ...data,
-      id,
-      embedding: existingEmbedding ?? (await embedText(descriptor(data))),
-    };
+    const garment = { ...data, id, embedding };
     c.query("MERGE (g:Garment {id:$id}) SET g += $garment", { id, garment });
     c.query(
       "MATCH (g:Garment {id:$id})-[r]-() WHERE type(r) IN ['HAS_COLOR','SUITS','WEIGHT_FOR','LAYERS_OVER','PROPORTION_PAIRS','PAIRS_WITH'] DELETE r",
@@ -186,7 +210,8 @@ export class GarmentService {
           { edges },
         );
     return {
-      garment,
+      garment: { ...data, id },
+      engineMetrics: c.engineMetrics,
       edges: {
         connectedGarments: neighbors.size,
         layersOver: batches.LAYERS_OVER.length,
@@ -205,32 +230,41 @@ export class GarmentService {
     const where = Object.keys(filters)
       .map((k) => predicates[k])
       .join(" AND ");
-    return (
-      await this.store.runQuery<{ garment: Garment }>(
+    return this.store.read((conn) => {
+      const c = measured(conn);
+      const rows = c.query(
         `MATCH (g:Garment) ${where ? "WHERE " + where : ""} RETURN properties(g) AS garment ORDER BY g.name`,
         filters,
-      )
-    ).rows.map((r) => r.garment);
+      ).rows;
+      return {
+        garments: rows.map((row) => publicGarment(row.garment as Garment)),
+        engineMetrics: c.engineMetrics,
+      };
+    });
   }
   async detail(id: string) {
-    const result = await this.store.runQuery<{ garment: Garment }>(
-      "MATCH (g:Garment {id:$id}) RETURN properties(g) AS garment",
-      { id },
-    );
-    if (!result.rows.length) throw missing();
-    const edges = await this.store.runQuery(
-      "MATCH (g:Garment {id:$id})-[r]-(n) RETURN type(r) AS type,properties(r) AS properties,coalesce(n.id,n.name) AS neighbor,elementId(startNode(r))=elementId(g) AS outgoing",
-      { id },
-    );
-    const wears = await this.store.runQuery(
-      "MATCH (:Garment {id:$id})<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN count(DISTINCT w) AS count",
-      { id },
-    );
-    return {
-      ...result.rows[0],
-      neighbors: edges.rows,
-      wearCount: wears.rows[0].count,
-    };
+    return this.store.read((conn) => {
+      const c = measured(conn);
+      const row = c.query(
+        "MATCH (g:Garment {id:$id}) RETURN properties(g) AS garment",
+        { id },
+      ).rows[0];
+      if (!row) throw missing();
+      const neighbors = c.query(
+        "MATCH (g:Garment {id:$id})-[r]-(n) RETURN type(r) AS type,properties(r) AS properties,coalesce(n.id,n.name) AS neighbor,n.name AS name,n.slot AS slot,elementId(startNode(r))=elementId(g) AS outgoing",
+        { id },
+      ).rows;
+      const wears = c.query(
+        "MATCH (:Garment {id:$id})<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN count(DISTINCT w) AS count",
+        { id },
+      ).rows;
+      return {
+        garment: publicGarment(row.garment as Garment),
+        neighbors,
+        wearCount: wears[0].count,
+        engineMetrics: c.engineMetrics,
+      };
+    });
   }
   async deleteGarment(id: string) {
     const url = await this.store.transaction((c) => {

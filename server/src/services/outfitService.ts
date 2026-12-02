@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Connection } from "@relate/relate";
+import { measured, type QuerySession } from "../db/relate.js";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type { RelateStore } from "../db/relate.js";
@@ -42,11 +43,18 @@ export const feedback = z
         v.clashPair.every((x) => v.garmentIds.includes(x))),
     "Select two different outfit garments",
   );
-function members(c: Connection, ids: string[]) {
+function localDate(d: Date) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+function members(c: Connection | QuerySession, ids: string[]) {
   const rows = c.query(
-    "MATCH (g:Garment) WHERE g.id IN $ids RETURN g.id AS id,g.slot AS slot ORDER BY id",
+    "MATCH (g:Garment) WHERE g.id IN $ids RETURN g.id AS id,g.slot AS slot,g.available AS available ORDER BY id",
     { ids },
-  ).rows as { id: string; slot: string }[];
+  ).rows as { id: string; slot: string; available: boolean }[];
   if (rows.length !== ids.length)
     throw new HTTPException(404, { message: "Garment not found" });
   return rows;
@@ -87,15 +95,17 @@ export class OutfitService {
     const queryVector = await embedText(
       [prompt, occasion, weather, rain ? "rain" : "dry"].join(" "),
     );
-    const cutoff =
-      excludeRecentlyWornDays === 0
-        ? "9999"
-        : new Date(Date.now() - (excludeRecentlyWornDays - 1) * 86400000)
-            .toISOString()
-            .slice(0, 10);
-    const response = await this.store.transaction(async (c) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (excludeRecentlyWornDays - 1));
+    const cutoff = excludeRecentlyWornDays === 0 ? "9999" : localDate(date);
+    const response = await this.store.read(async (conn) => {
+      const c = measured(conn);
       const anchor = anchorGarmentId ? members(c, [anchorGarmentId])[0] : null;
       const cypher = recommendQuery(!!anchor, anchor?.slot === "accessory");
+      const relaxed =
+        anchor?.available === false
+          ? ["Anchor garment is currently unavailable (in laundry)"]
+          : [];
       const result = await c.queryAsync(cypher, {
         queryVector,
         weather,
@@ -105,7 +115,6 @@ export class OutfitService {
         cutoff,
         limit: input.limit,
       });
-      const { elapsedMs, parseMs, planMs, executeMs } = result.consume();
       const ranked = result.rows.map((r) => r.outfit as Ranked);
       const outfits = [];
       for (const row of ranked) {
@@ -163,7 +172,8 @@ export class OutfitService {
       return {
         outfits,
         cypher,
-        engineMetrics: { elapsedMs, parseMs, planMs, executeMs },
+        relaxed,
+        engineMetrics: c.engineMetrics,
       };
     });
     return {
@@ -186,7 +196,7 @@ export class OutfitService {
         {
           outfitId,
           wearEventId,
-          date: input.date ?? new Date().toISOString().slice(0, 10),
+          date: input.date ?? localDate(new Date()),
           occasion: input.occasion,
           weather: input.weather,
           rating: input.rating ?? null,

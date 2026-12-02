@@ -1,5 +1,6 @@
+import { expectMetrics } from "./metrics.js";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { RelateStore } from "../src/db/relate.js";
@@ -46,9 +47,16 @@ it("analyzes, accepts both photo flows, rebuilds edges, filters, and persists on
     json("POST", { ...draft, slot: "base_top", pitToPitCm: 53 }),
   );
   expect(base.status).toBe(201);
-  const a = (await base.json()).garment;
+  const created = await base.json();
+  expectMetrics(created.engineMetrics, 7);
+  const a = created.garment;
+  expect(a).not.toHaveProperty("embedding");
   const image = await app.request(a.photoUrl);
   expect(Buffer.from(await image.arrayBuffer())).toEqual(bytes);
+  await writeFile(join(dir, "photos", "TEST.JPG"), bytes);
+  expect(
+    (await app.request("/photos/TEST.JPG")).headers.get("content-type"),
+  ).toBe("image/jpeg");
   const { photoUrl, ...attrs } = draft;
   form.set("fields", JSON.stringify({ ...attrs, pitToPitCm: 60 }));
   const outer = await app.request(api, { method: "POST", body: form });
@@ -64,7 +72,10 @@ it("analyzes, accepts both photo flows, rebuilds edges, filters, and persists on
     api + "/" + b.id,
     json("PATCH", { available: false, pitToPitCm: 52 }),
   );
-  expect((await changed.json()).edges.layersOver).toBe(0);
+  const updated = await changed.json();
+  expectMetrics(updated.engineMetrics);
+  expect(updated.garment).not.toHaveProperty("embedding");
+  expect(updated.edges.layersOver).toBe(0);
   const edit = await app.request(
     api + "/" + b.id,
     json("PATCH", { notes: "Freshly patched" }),
@@ -86,9 +97,13 @@ it("analyzes, accepts both photo flows, rebuilds edges, filters, and persists on
   expect(bottom.edges.proportionPairs).toBe(2);
   const detail = await app.request(api + "/" + b.id);
   expect(detail.status).toBe(200);
-  expect(
-    (await detail.json()).neighbors.map((r: { type: string }) => r.type),
-  ).toEqual(
+  const body = await detail.json();
+  expectMetrics(body.engineMetrics, 3);
+  expect(body.garment).not.toHaveProperty("embedding");
+  expect(body.neighbors).toContainEqual(
+    expect.objectContaining({ neighbor: a.id, name: a.name, slot: "base_top" }),
+  );
+  expect(body.neighbors.map((r: { type: string }) => r.type)).toEqual(
     expect.arrayContaining([
       "CLASHES_WITH",
       "WORN_WITH",
@@ -97,10 +112,12 @@ it("analyzes, accepts both photo flows, rebuilds edges, filters, and persists on
       "WEIGHT_FOR",
     ]),
   );
-  expect(
-    (await (await app.request(api + "?available=false&color=olive")).json())
-      .garments,
-  ).toHaveLength(1);
+  const listed = await (
+    await app.request(api + "?available=false&color=olive")
+  ).json();
+  expect(listed.garments).toHaveLength(1);
+  expect(listed.garments[0]).not.toHaveProperty("embedding");
+  expectMetrics(listed.engineMetrics, 1);
   expect(
     (await app.request(api + "/" + b.id, { method: "DELETE" })).status,
   ).toBe(204);
