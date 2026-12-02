@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.env
+data/wardrobe/
+data/photos/*
+!data/photos/demo-*.svg

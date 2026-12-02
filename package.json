@@ -1,0 +1,18 @@
+{
+  "name": "threadgraph",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w server",
+    "start": "npm start -w server",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test -w server",
+    "seed": "tsx server/src/scripts/seed.ts",
+    "export-bundle": "tsx server/src/scripts/exportBundle.ts",
+    "mcp": "relate serve --database ./data/wardrobe --read-only=live --mcp 7475"
+  }
+}
