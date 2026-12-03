@@ -1,5 +1,5 @@
 import { test, expect } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { RelateStore } from "../src/db/relate.js";
@@ -19,8 +19,15 @@ test("seeded fit chains and proportions survive single-file export", async () =>
     const store = new RelateStore(source);
     try {
       await initSchema(store);
-      await seedDemo(store, join(dir, "photos"));
-      const { outfits } = await new OutfitService(store).recommend(
+      const photos = join(dir, "photos");
+      await mkdir(join(photos, "lookbooks"), { recursive: true });
+      for (const n of [1, 2, 3])
+        await writeFile(
+          join(photos, "lookbooks", "demo-outfit-" + n + ".png"),
+          "",
+        );
+      await seedDemo(store, photos);
+      const { outfits } = await new OutfitService(store, photos).recommend(
         recommendation.parse({
           prompt: "rainy autumn coffee date",
           occasion: "date_night",
@@ -29,6 +36,9 @@ test("seeded fit chains and proportions survive single-file export", async () =>
         }),
       );
       expect(outfits).toHaveLength(3);
+      expect(outfits.map((o) => o.lookbookUrl).sort()).toEqual(
+        [1, 2, 3].map((n) => "/photos/lookbooks/demo-outfit-" + n + ".png"),
+      );
       outfits.forEach((o, i) => {
         for (const prev of outfits.slice(0, i)) {
           expect(

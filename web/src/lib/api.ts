@@ -77,6 +77,8 @@ export type Graph = {
   }[];
 };
 export type Outfit = {
+  swatches: Swatch[];
+  lookbookUrl: string | null;
   garments: Piece[];
   garmentIds: string[];
   score: Record<string, number>;
@@ -94,3 +96,32 @@ export const measurementNames = {
   inseamCm: "Inseam",
   hemOpeningCm: "Hem opening",
 };
+
+export type Swatch = {
+  name: string;
+  hex: string;
+  swatchCode: string;
+  slot: string;
+};
+type Profile = { hasPhoto: boolean; photoUrl: string | null };
+export const getProfilePhoto = () =>
+  api<Profile & { updatedAt: string | null }>("profile/photo");
+export function uploadProfilePhoto(file: File) {
+  const data = new FormData();
+  data.set("photo", file);
+  return api<Profile>("profile/photo", data);
+}
+export const deleteProfilePhoto = () =>
+  api<Profile>("profile/photo", undefined, "DELETE");
+export const generateLookbook = (
+  garmentIds: string[],
+  forceRegenerate = false,
+) =>
+  api<{
+    lookbookUrl: string | null;
+    cached: boolean;
+    source: string;
+    swatches: Swatch[];
+    message?: string;
+    engineMetrics: Metrics;
+  }>("outfits/lookbook", { garmentIds, forceRegenerate });

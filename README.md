@@ -129,3 +129,9 @@ npm run build
 The demo wardrobe and flat-lay SVGs were created for Threadgraph. The generator is in `server/src/services/flatLay.ts`. Third-party packages retain their respective licenses, including Cytoscape.js (MIT) and Lucide icons (ISC). AI coding assistance contributed to implementation, illustration generation code, tests, and documentation. Gemini is optional at runtime.
 
 **Devpost submission reminder:** add the `relate` GitHub topic to the repository.
+
+### Editorial lookbooks
+
+Each recommendation includes a zero-key fabric swatch board with textile codes and colors from Relate. Three pre-generated demo PNGs in `data/photos/lookbooks/` illustrate the rainy coffee date outfits. Seeding links each available portrait to its garments.
+
+Optionally upload a local try-on reference in Outfit Studio. With `GEMINI_API_KEY` and online AI enabled, Generate Lookbook sends the reference and garment details/photos to Gemini. Set `GEMINI_IMAGE_MODEL` to override `gemini-2.5-flash-image`. Generated portraits stay on disk and Relate caches them by garment set and reference photo version. Remove deletes the reference photo; previously generated portraits remain on disk.

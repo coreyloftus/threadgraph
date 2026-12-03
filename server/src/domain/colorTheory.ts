@@ -35,6 +35,10 @@ const hex = [
   "b9684b",
   "c29938",
 ];
+const textileCodes =
+  "19-4005 11-0601 11-0604 17-4402 19-4008 19-4024 19-3928 13-4409 17-0627 18-5616 14-1118 16-1220 19-1116 19-1625 16-1453 15-0953".split(
+    " ",
+  );
 const neutrals: Color[] = ["black", "white", "cream", "gray", "charcoal"];
 const blues: Color[] = ["navy", "indigo", "light_blue"];
 const earth: Color[] = [
@@ -48,6 +52,7 @@ const earth: Color[] = [
 ];
 export const palette = colors.map((name, i) => ({
   name,
+  swatchCode: textileCodes[i] + " TCX",
   hex: "#" + hex[i],
   temperature: neutrals.includes(name)
     ? "neutral"

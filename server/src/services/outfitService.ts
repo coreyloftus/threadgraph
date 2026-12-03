@@ -1,3 +1,11 @@
+import { config } from "../config.js";
+import { currentProfile } from "../routes/profile.js";
+import {
+  composeBook,
+  cachedBook,
+  lookbookKey,
+  topSwatches,
+} from "./lookbookService.js";
 import { randomUUID } from "node:crypto";
 import type { Connection } from "@relate/relate";
 import { measured, type QuerySession } from "../db/relate.js";
@@ -22,6 +30,10 @@ export const recommendation = z.strictObject({
   anchorGarmentId: id.nullish(),
   excludeRecentlyWornDays: z.int().min(0).max(365).default(5),
   limit: z.int().min(1).max(30).default(3),
+});
+export const lookbook = z.strictObject({
+  garmentIds,
+  forceRegenerate: z.boolean().optional(),
 });
 export const wear = z.strictObject({
   ...conditions,
@@ -84,7 +96,18 @@ type Ranked = Score & {
   occasionMatches: number;
 };
 export class OutfitService {
-  constructor(readonly store: RelateStore) {}
+  constructor(
+    readonly store: RelateStore,
+    readonly photoDir = config.photoDir,
+  ) {}
+  lookbook(input: z.infer<typeof lookbook>) {
+    return composeBook(
+      this.store,
+      this.photoDir,
+      input.garmentIds,
+      input.forceRegenerate,
+    );
+  }
   async recommend(input: z.infer<typeof recommendation>) {
     const {
       prompt,
@@ -142,6 +165,7 @@ export class OutfitService {
         if (result.rows.length < params.limit) break;
       }
       selected.push(...deferred.slice(0, input.limit - selected.length));
+      const profile = currentProfile(this.photoDir);
       const outfits = [];
       for (const row of selected) {
         const {
@@ -187,7 +211,32 @@ export class OutfitService {
           relaxed.push("Partial occasion coverage");
         if (weatherMatches < ids.length)
           relaxed.push("Partial weather coverage");
+        const studioKey = lookbookKey(ids);
+        const book =
+          (profile &&
+            cachedBook(
+              c,
+              ids,
+              lookbookKey(ids, profile.mtimeMs),
+              this.photoDir,
+            )) ||
+          cachedBook(c, ids, studioKey, this.photoDir);
         outfits.push({
+          swatches: topSwatches(
+            garments.map((g) => {
+              const color = subgraph.nodes.find(
+                (n) =>
+                  n.type === "Color" && n.properties.name === g.primaryColor,
+              )!.properties;
+              return {
+                name: String(color.name),
+                hex: String(color.hex),
+                swatchCode: String(color.swatchCode),
+                slot: String(g.slot),
+              };
+            }),
+          ),
+          lookbookUrl: book?.lookbookUrl ?? null,
           garmentIds: ids,
           garments,
           score,

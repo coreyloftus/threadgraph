@@ -7,9 +7,9 @@ import { initSchema } from "../src/db/schema.js";
 import { GarmentService } from "../src/services/garmentService.js";
 import { createApp } from "../src/index.js";
 import { occasions, weathers, type Garment } from "../src/domain/types.js";
-export async function closet() {
+export async function closet(photoDir?: string) {
   const store = new RelateStore(":memory:");
-  const service = new GarmentService(store);
+  const service = new GarmentService(store, photoDir);
   await initSchema(store);
   const garments: Omit<Garment, "embedding">[] = [];
   for (const [name, slot, pitToPitCm] of [

@@ -12,6 +12,7 @@ import { getStore } from "./db/relate.js";
 import { initSchema } from "./db/schema.js";
 import { garmentRoutes } from "./routes/garments.js";
 import { GarmentService } from "./services/garmentService.js";
+import { profileRoutes } from "./routes/profile.js";
 import { outfitRoutes } from "./routes/outfits.js";
 import { insightsRoutes } from "./routes/insights.js";
 import { graphRoutes } from "./routes/graph.js";
@@ -21,28 +22,38 @@ export function createApp(service = new GarmentService()) {
   const app = new Hono();
   app.get("/api/health", (c) => c.json({ status: "ok" }));
   app.route("/api/garments", garmentRoutes(service));
-  app.route("/api/outfits", outfitRoutes(new OutfitService(service.store)));
+  app.route(
+    "/api/outfits",
+    outfitRoutes(new OutfitService(service.store, service.photoDir)),
+  );
   app.route(
     "/api/insights",
     insightsRoutes(new InsightsService(service.store)),
   );
   app.route("/api/graph", graphRoutes(service.store));
-  app.get("/photos/:file", async (c) => {
-    const name = c.req.param("file");
-    if (!/^[\w-]+\.(jpg|jpeg|png|webp|svg)$/i.test(name)) return c.notFound();
-    try {
-      const data = await readFile(join(service.photoDir, name));
-      const ext = name.split(".").pop()?.toLowerCase();
-      return c.body(new Uint8Array(data), 200, {
-        "Content-Type":
-          "image/" + (ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext),
-        "X-Content-Type-Options": "nosniff",
-      });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return c.notFound();
-      throw e;
-    }
-  });
+  app.route("/api/profile", profileRoutes(service.photoDir));
+  for (const route of ["/photos/:file", "/photos/lookbooks/:file"] as const)
+    app.get(route, async (c) => {
+      const name = c.req.param("file");
+      if (!/^[\w-]+\.(jpg|jpeg|png|webp|svg)$/i.test(name)) return c.notFound();
+      try {
+        const nested = c.req.path.startsWith("/photos/lookbooks/");
+        if (nested && !/^[\w-]+\.png$/i.test(name)) return c.notFound();
+        const data = await readFile(
+          join(service.photoDir, nested ? "lookbooks" : "", name),
+        );
+        const ext = name.split(".").pop()?.toLowerCase();
+        return c.body(new Uint8Array(data), 200, {
+          "Content-Type":
+            "image/" +
+            (ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext),
+          "X-Content-Type-Options": "nosniff",
+        });
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return c.notFound();
+        throw e;
+      }
+    });
   for (const path of [
     "/assets/*",
     "/manifest.webmanifest",

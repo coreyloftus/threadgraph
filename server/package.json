@@ -16,6 +16,7 @@
     "dotenv": "^18.0.10",
     "hono": "^4.13.23",
     "koffi": "^3.4.0",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

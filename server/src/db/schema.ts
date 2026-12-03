@@ -7,6 +7,7 @@ export async function initSchema(store = getStore()) {
   await store.transaction((c) => {
     for (const [label, key] of [
       ["Garment", "id"],
+      ["Lookbook", "key"],
       ["Color", "name"],
       ["Occasion", "name"],
       ["WeatherBand", "name"],

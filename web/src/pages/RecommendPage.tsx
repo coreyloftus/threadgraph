@@ -1,3 +1,4 @@
+import ProfilePhoto from "../components/ProfilePhoto";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -31,6 +32,7 @@ const initial: Request = {
   anchorGarmentId: null,
 };
 export default function RecommendPage({ pieces }: { pieces: Piece[] }) {
+  const [photoRevision, refreshPhoto] = useState(0);
   const [form, set] = useState(initial),
     [used, use] = useState(initial),
     [result, show] = useState<Response>(),
@@ -76,16 +78,12 @@ export default function RecommendPage({ pieces }: { pieces: Piece[] }) {
           <h1>Outfit studio</h1>
           <p>Build a look around your plans and your measurements.</p>
         </div>
-        <div aria-hidden="true" className="hero-pieces">
-          {["harrington", "chinos", "loafers"].map((category) => {
-            const piece = pieces.find((p) => p.category === category);
-            return (
-              piece?.photoUrl && (
-                <img key={category} src={piece.photoUrl} alt="" />
-              )
-            );
-          })}
-        </div>
+        <ProfilePhoto
+          changed={() => {
+            refreshPhoto((n) => n + 1);
+            void generate(used);
+          }}
+        />
       </header>
       <section className="card composer">
         <label htmlFor="prompt">What are you dressing for?</label>
@@ -156,7 +154,7 @@ export default function RecommendPage({ pieces }: { pieces: Piece[] }) {
           )}
           {result.outfits.map((o, i) => (
             <OutfitCard
-              key={o.garmentIds.join("|")}
+              key={[photoRevision, o.lookbookUrl, ...o.garmentIds].join("|")}
               o={o}
               index={i}
               act={act}

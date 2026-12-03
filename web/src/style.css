@@ -464,3 +464,228 @@ td {
   width: 1rem;
   height: 3px;
 }
+.edit-layout {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+.edit-details,
+.lookbook {
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .edit-layout {
+    grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
+  }
+}
+.studio-frame {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: white;
+  aspect-ratio: 3/4;
+  border: 1px solid #dedbd4;
+  container-type: inline-size;
+}
+.portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.book-badge {
+  position: absolute;
+  bottom: 3%;
+  left: 4%;
+  background: #fffffff2;
+  border-radius: 16px;
+  padding: 5px 10px;
+  font: 500 11px/1.4 monospace;
+}
+.fabric {
+  position: absolute;
+  width: 54%;
+  height: 31%;
+  filter: drop-shadow(1px 3px 3px #0003);
+  transform: rotate(var(--tilt));
+}
+.fabric > div {
+  height: 100%;
+  background: white;
+  padding: 3%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+.fabric span {
+  padding: 2% 4%;
+  font: 500 clamp(8px, 2.4cqw, 13px)/1.08 monospace;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.weave {
+  background-color: var(--swatch);
+  background-image:
+    repeating-linear-gradient(0deg, #ffffff16 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, #0001 0 1px, transparent 1px 2px);
+}
+.fabric-0 {
+  top: 8%;
+  left: 5%;
+  --tilt: -13deg;
+}
+.fabric-1 {
+  top: 34%;
+  left: 41%;
+  --tilt: 11deg;
+}
+.fabric-2 {
+  top: 61%;
+  left: 6%;
+  --tilt: -8deg;
+}
+.flat-piece {
+  position: absolute;
+  width: 32%;
+  height: 30%;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 2px 2px #0003);
+  font: 600 12px monospace;
+  text-align: center;
+}
+.flat-piece img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.flat-base_top {
+  left: 32%;
+  top: 5%;
+}
+.flat-mid_layer {
+  left: 41%;
+  top: 12%;
+}
+.flat-outerwear {
+  left: 50%;
+  top: 20%;
+}
+.flat-bottom {
+  left: 33%;
+  top: 44%;
+  height: 34%;
+}
+.flat-footwear {
+  left: 39%;
+  top: 74%;
+  height: 21%;
+}
+.flat-accessory {
+  left: 67%;
+  top: 66%;
+}
+.fabric.selected,
+.flat-piece.selected {
+  filter: drop-shadow(0 0 4px #141f19) brightness(1.08);
+}
+.composing .fabric {
+  animation: fan 1.45s ease-in-out infinite alternate;
+  transform-origin: bottom center;
+}
+.composing .flat-piece {
+  filter: grayscale(1);
+}
+@keyframes fan {
+  from {
+    transform: rotate(0) scale(0.9);
+  }
+  to {
+    transform: rotate(var(--tilt)) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composing .fabric {
+    animation: none;
+  }
+}
+.book-controls,
+.book-modes,
+.swatch-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.book-controls {
+  justify-content: space-between;
+  margin: 0.65rem 0;
+}
+.book-controls button,
+.swatch-chips button,
+.profile-widget button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.book-modes {
+  border-radius: 24px;
+  background: #eeeee9;
+  padding: 3px;
+}
+.book-modes button {
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+}
+.book-modes button[aria-pressed="true"] {
+  background: #252a25;
+  color: white;
+}
+.swatch-chips button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.swatch-chips i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #0002;
+}
+.profile-widget {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+}
+.profile-widget small {
+  display: block;
+}
+.profile-widget img {
+  width: 44px;
+  height: 56px;
+  object-fit: cover;
+}
+.profile-widget label {
+  position: relative;
+  display: inline-block;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.profile-widget input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.profile-widget label:focus-within {
+  outline: 2px solid;
+}
+@media (max-width: 620px) {
+  .studio-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .edit-details select {
+    max-width: 100%;
+  }
+}

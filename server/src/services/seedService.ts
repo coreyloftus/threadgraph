@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { lookbookKey, recordBook, cachedBook } from "./lookbookService.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { config } from "../config.js";
@@ -24,6 +26,21 @@ export async function seedDemo(store: RelateStore, photoDir = config.photoDir) {
   await store.transaction((conn) => {
     const c = measured(conn);
     demoGarments.forEach((g, i) => garments.save(c, id(i), g, embeddings[i]));
+    const sets = [
+      [4, 9, 10, 16, 20],
+      [1, 9, 13, 17, 20],
+      [2, 7, 10, 17, 20],
+    ];
+    sets.forEach((indices, i) => {
+      const name = "demo-outfit-" + (i + 1) + ".png",
+        ids = indices.map(id),
+        key = lookbookKey(ids);
+      if (
+        existsSync(join(photoDir, "lookbooks", name)) &&
+        !cachedBook(c, ids, key, photoDir)
+      )
+        recordBook(c, ids, key, "/photos/lookbooks/" + name, "demo", "studio");
+    });
     const history = [
       [0, 6, 14, 19],
       [2, 7, 15, 21],

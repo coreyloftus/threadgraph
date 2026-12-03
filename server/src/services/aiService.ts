@@ -1,4 +1,5 @@
-import { GoogleGenAI } from "@google/genai";
+import { readFile } from "node:fs/promises";
+import { GoogleGenAI, type Part } from "@google/genai";
 import { z } from "zod";
 import { config } from "../config.js";
 import { GarmentDraftSchema } from "../domain/types.js";
@@ -130,4 +131,81 @@ export async function generateStylistNote(subgraph: Evidence, prompt: string) {
   const ease = edge("LAYERS_OVER")?.chestEaseCm;
   const silhouette = edge("PROPORTION_PAIRS")?.silhouetteRule;
   return `The color pairing follows a ${scheme} scheme. ${ease != null ? `The layer has ${ease} cm of chest ease` : silhouette ? `The cut gives the outfit ${silhouette}` : "The bottoms pair with both the top and the shoes"}.`;
+}
+
+export type Textile = {
+  name: string;
+  hex: string;
+  swatchCode: string;
+  slot: string;
+};
+type ImageGarment = {
+  name: string;
+  slot: string;
+  category: string;
+  fabric: string;
+  fit: string;
+  primaryColor: string;
+  hex: string;
+  swatchCode: string;
+  measurements: Record<string, unknown>;
+  pattern?: string;
+  photoPath?: string;
+};
+export async function generateLookbookImage(input: {
+  garments: ImageGarment[];
+  swatches: Textile[];
+  profile?: { buffer: Buffer; mimeType: string };
+}) {
+  if (!ai) return { ok: false, reason: "offline" } as const;
+  try {
+    const parts: Part[] = [
+      {
+        text: `Compose a 3:4 editorial studio lookbook portrait on a pure white studio background. Show a full-body standing figure, ${input.profile ? "matching the first reference photo's likeness" : "a neutral editorial fashion model"}. Dress the figure in these exact garments, respecting base, mid and outer LAYERS_OVER order. Behind the figure place three large overlapping tilted textile fabric swatch cards with pinked zigzag edges and crisp white borders. Use these exact hex fills and print their exact swatchCode labels: ${JSON.stringify(input.swatches)}.`,
+      },
+    ];
+    if (input.profile)
+      parts.push({
+        inlineData: {
+          mimeType: input.profile.mimeType,
+          data: input.profile.buffer.toString("base64"),
+        },
+      });
+    for (const { photoPath, ...garment } of input.garments) {
+      parts.push({ text: JSON.stringify(garment) });
+      const ext = photoPath?.split(".").pop()?.toLowerCase();
+      if (photoPath && ext && ["jpg", "jpeg", "png", "webp"].includes(ext))
+        parts.push({
+          inlineData: {
+            mimeType: "image/" + (ext === "jpg" ? "jpeg" : ext),
+            data: (await readFile(photoPath)).toString("base64"),
+          },
+        });
+    }
+    const response = await ai.models.generateContent({
+      model: config.geminiImageModel,
+      contents: parts,
+      config: {
+        responseModalities: ["TEXT", "IMAGE"],
+        imageConfig: { aspectRatio: "3:4" },
+      },
+    });
+    const image = response.candidates
+      ?.flatMap((c) => c.content?.parts ?? [])
+      .find(
+        (p) =>
+          p.inlineData?.mimeType?.startsWith("image/") && p.inlineData.data,
+      )?.inlineData;
+    if (!image?.data) throw new Error("Gemini returned no image");
+    return {
+      ok: true,
+      buffer: Buffer.from(image.data, "base64"),
+      mimeType: image.mimeType!,
+    } as const;
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Image generation failed",
+    } as const;
+  }
 }

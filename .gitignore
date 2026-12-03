@@ -6,3 +6,6 @@ data/photos/*
 !data/photos/demo-*.svg
 
 data/*.auth-token
+!data/photos/lookbooks/
+data/photos/lookbooks/*
+!data/photos/lookbooks/demo-outfit-*.png

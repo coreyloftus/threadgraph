@@ -19,7 +19,7 @@ it("ranks water-resistant measured chains, with real graph evidence and timings"
   expect(cypher).toContain("VECTOR INDEX garment_embed");
   for (const field of ["elapsedMs", "parseMs", "planMs", "executeMs"])
     expect(engineMetrics[field]).toBeGreaterThanOrEqual(0);
-  expectMetrics(engineMetrics, 1 + 2 * outfits.length);
+  expectMetrics(engineMetrics, 1 + 3 * outfits.length);
   const top = outfits[0];
   expect(top.garmentIds).toContain(item("shell").id);
   expect(top.score.rainBoost).toBeGreaterThan(0);
