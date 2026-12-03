@@ -32,7 +32,9 @@ export function graph(c: QuerySession, ids?: string[], colors = false) {
         ? dates.get(properties.id)
           ? `Outfit · ${dates.get(properties.id)}`
           : "Outfit"
-        : String(properties.name ?? properties.date ?? properties.id),
+        : n.labels.includes("Lookbook")
+          ? `Lookbook · ${String(properties.source ?? "editorial")}`
+          : String(properties.name ?? properties.date ?? properties.id),
       properties,
     };
   });

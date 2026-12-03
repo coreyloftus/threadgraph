@@ -115,11 +115,6 @@ export async function composeBook(
     return { hit, ...outfitTextiles(c, ids) };
   });
   if (hit) return { ...hit, swatches, engineMetrics };
-  const reference = currentProfile(dir);
-  if (profile?.photoUrl !== reference?.photoUrl)
-    throw new HTTPException(409, {
-      message: "Try-on photo changed. Generate again.",
-    });
   const result = await generateLookbookImage({
     swatches: swatches.slice(0, 3),
     garments: rows.map(({ garment: g, hex, swatchCode }) => ({
@@ -143,8 +138,8 @@ export async function composeBook(
           ? join(dir, basename(g.photoUrl))
           : undefined,
     })),
-    profile: reference
-      ? { buffer: readFileSync(reference.path), mimeType: reference.mimeType }
+    profile: profile
+      ? { buffer: readFileSync(profile.path), mimeType: profile.mimeType }
       : undefined,
   });
   const png = result.ok
@@ -178,17 +173,25 @@ export async function composeBook(
       engineMetrics,
     };
   }
-  const studio = await store.read((conn) =>
-    cachedBook(measured(conn, engineMetrics), ids, lookbookKey(ids), dir),
-  );
-  if (studio) return { ...studio, swatches, engineMetrics };
+  const message = !result.ok
+    ? result.reason === "offline"
+      ? "Showing instant Relate swatch lookbook (set GEMINI_API_KEY to generate photorealistic try-on lookbooks)"
+      : `Gemini image failed: ${result.error ?? "unknown error"}`
+    : "Gemini returned an unreadable image.";
+  const fallback = await store.read((conn) => {
+    const c = measured(conn, engineMetrics);
+    return (
+      cachedBook(c, ids, key, dir) ??
+      cachedBook(c, ids, lookbookKey(ids), dir)
+    );
+  });
+  if (fallback) return { ...fallback, swatches, engineMetrics, message };
   return {
     lookbookUrl: null,
     cached: false,
     source: "swatch_card",
     swatches,
     engineMetrics,
-    message:
-      "Showing instant Relate swatch lookbook (set GEMINI_API_KEY to generate photorealistic try-on lookbooks)",
+    message,
   };
 }

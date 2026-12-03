@@ -112,4 +112,21 @@ it("uses a swatch board offline and reuses a generated studio portrait across re
   const user = await compose();
   expect(user.lookbookUrl).not.toBe(studio.lookbookUrl);
   expect((await recommend()).lookbookUrl).toBe(user.lookbookUrl);
+  // Failed regenerate keeps the active user lookbook and surfaces the error
+  spy.mockResolvedValueOnce({
+    ok: false,
+    reason: "error",
+    error: "rate limited",
+  });
+  const regen = await (
+    await f.post("outfits/lookbook", {
+      garmentIds,
+      forceRegenerate: true,
+    })
+  ).json();
+  expect(regen).toMatchObject({
+    lookbookUrl: user.lookbookUrl,
+    cached: true,
+    message: "Gemini image failed: rate limited",
+  });
 });
