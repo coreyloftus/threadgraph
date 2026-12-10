@@ -15,6 +15,7 @@
     "seed": "tsx server/src/scripts/seed.ts",
     "export-bundle": "tsx server/src/scripts/exportBundle.ts",
     "mcp": "tsx server/src/scripts/mcp.ts",
+    "demo:mcp": "npm run build -w server && tsx server/src/scripts/demoMcp.ts",
     "prestart": "npm run build"
   },
   "devDependencies": {

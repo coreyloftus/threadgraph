@@ -6,7 +6,15 @@ This walkthrough demonstrates two separate processes sharing one embedded Relate
 
 One laundry toggle in the web UI immediately changes the outfit returned by an external AI agent over Relate MCP.
 
-## 1. Start both processes (default store path)
+## Quickest replay (one command)
+
+```sh
+npm run seed && npm run demo:mcp
+```
+
+This starts both processes if needed, runs the exact `read_cypher` query below before and after sending the Rain Shell to laundry via Threadgraph's API, prints the WAL sync time and Relate query timings, and restores the closet.
+
+## 1. Manual setup (two processes, default store path)
 
 Terminal 1:
 ```sh

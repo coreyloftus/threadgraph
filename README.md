@@ -98,7 +98,13 @@ Run `npm run seed && npm run export-bundle` before committing `data/demo-wardrob
 
 ### Connect an MCP client (live laundry demo)
 
-See **[docs/judge-mcp.md](docs/judge-mcp.md)** for a complete replayable judge walkthrough: move the Black Packable Rain Shell to laundry in Threadgraph and watch an external MCP client querying the same live Relate store immediately switch from the Rain Shell (`+5 cm` ease) to the Olive Waxed Chore Jacket (`+4.5 cm` ease).
+Run the one-command live two-process replay (requires the Relate CLI installed above):
+
+```sh
+npm run demo:mcp
+```
+
+It queries `relate serve --read-only=live --mcp`, sends the Black Packable Rain Shell to laundry via Threadgraph's API, waits for the WAL follower, runs the exact same MCP query again to confirm the flip to the Olive Waxed Chore Jacket (`+4.5 cm` ease), and restores the closet. Full manual steps and Claude Code setup live in **[docs/judge-mcp.md](docs/judge-mcp.md)**.
 
 With the seeded app running on the default store path (`./data/wardrobe`), use a second terminal:
 
