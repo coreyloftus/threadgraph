@@ -138,7 +138,7 @@ export class OutfitService {
         rain,
         anchor: anchorGarmentId ?? null,
         cutoff,
-        limit: input.limit * 5,
+        limit: Math.max(45, input.limit * 5),
       };
       const selected: Ranked[] = [];
       const deferred: Ranked[] = [];

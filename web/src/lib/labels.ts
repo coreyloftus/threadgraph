@@ -7,13 +7,13 @@ export const slotLabel: Record<string, string> = {
   accessory: "Accessory",
 };
 
-// Guide values only. The server has no temperatures for the bands.
+// Aligned with WeatherBand minC/maxC ranges in server/src/db/schema.ts.
 export const weatherHint: Record<string, string> = {
-  cold: "below 5°C / 40°F",
-  cool: "5–14°C / 40–57°F",
-  mild: "15–20°C / 58–68°F",
-  warm: "21–27°C / 69–80°F",
-  hot: "28°C / 81°F and up",
+  cold: "4°C / 40°F and below",
+  cool: "5–14°C / 41–57°F",
+  mild: "15–21°C / 59–70°F",
+  warm: "22–28°C / 72–82°F",
+  hot: "29°C / 84°F and up",
 };
 
 export const formalityLabel: Record<string, string> = {

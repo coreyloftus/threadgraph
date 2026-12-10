@@ -1,10 +1,12 @@
 # Threadgraph
 
-Threadgraph builds outfits from the clothes you own and their flat measurements. Try a rainy coffee date, open an outfit’s connections, and select a layering edge to see the chest ease behind the recommendation.
+Threadgraph builds outfits from the clothes you own and their flat measurements — powered solely by embedded **Relate by Neo4j**. Try a rainy autumn coffee date, open **Outfits → Your outfits → See the scores and connections → Inspect a connection**, and select a **Layers over** edge to see the exact chest ease behind the pick.
+
+![Threadgraph Outfit Studio with selected Relate Layers over edge](docs/hero-outfit.png)
 
 ## 30-second quickstart
 
-Use Node.js 24 and npm. From the repository root:
+Tested on Node.js 24 (Node 22+ supported) and npm. From the repository root:
 
 ```sh
 npm install && npm run seed && npm run dev
@@ -12,7 +14,7 @@ npm install && npm run seed && npm run dev
 
 Open **http://localhost:5173**. Vite proxies the API and garment photos to Hono on port 3001. For a single process, run `npm start` and open **http://localhost:3001**. Start builds the frontend and auto-seeds a 24-garment demo wardrobe when ./data/wardrobe is empty. No API key is required. The app has no authentication and is intended for local use or a trusted LAN. The explicit seed command replaces the local demo wardrobe, so stop the server before reseeding.
 
-The offline mode includes photo drafts, deterministic 256-dimensional hashed attribute vectors, and stylist notes derived from graph properties. Copy your optional `GEMINI_API_KEY` into a root `.env` for Gemini Vision photo analysis, semantic embeddings, and stylist notes. Seed with the same AI settings you use for recommendations. Set `AI_MODE=offline` to force local processing.
+The offline mode includes photo drafts, deterministic 256-dimensional hashed attribute vectors, and stylist notes derived from graph properties. Copy your optional Google Gemini `GEMINI_API_KEY` into a root `.env` to enable online AI via `@google/genai` (`gemini-2.5-flash` for garment intake and stylist notes, `gemini-embedding-001` for 256-dim embeddings, and configurable `gemini-2.5-flash-image` for optional try-on lookbooks). Seed with the same AI settings you use for recommendations. Set `AI_MODE=offline` to force local processing.
 
 ## Architecture
 
@@ -81,21 +83,24 @@ A greedy set-cover pass uses those paths to cover trip conditions within the ite
 
 ## For judges: inspect the persistent Relate store
 
-The committed single-file store contains 24 garments, six wear events, and an explicit pair clash. The 24 local illustrations work without image hosting. The following commands use the Relate CLI:
+The committed single-file store (`data/demo-wardrobe.rl`) contains 66 nodes and 763 relationships (24 garments, six wear events, three example lookbooks, 60 `LAYERS_OVER` edges, and one explicit pair clash). The 24 local illustrations work without image hosting. The following commands use the Relate CLI:
 
 ```sh
 curl -sSfL https://relatedb.ai/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
-relate -d ./data/demo-wardrobe.rl "MATCH (g:Garment) RETURN g.slot,count(*) ORDER BY g.slot"
-relate -d ./data/demo-wardrobe.rl "MATCH ()-[r:LAYERS_OVER]->() RETURN count(r) AS edges,avg(r.chestEaseCm) AS avgEaseCm"
-relate -d ./data/demo-wardrobe.rl "MATCH (o:Garment {category:'harrington'})-[r:PROPORTION_PAIRS]->(b:Garment {category:'chinos'}) RETURN o.name,b.name,r.reason"
+relate --read-only -d ./data/demo-wardrobe.rl "MATCH (n) WITH count(n) AS nodes MATCH ()-[r]->() RETURN nodes, count(r) AS edges"
+relate --read-only -d ./data/demo-wardrobe.rl "MATCH (g:Garment) RETURN g.slot,count(*) ORDER BY g.slot"
+relate --read-only -d ./data/demo-wardrobe.rl "MATCH ()-[r:LAYERS_OVER]->() RETURN count(r) AS edges,avg(r.chestEaseCm) AS avgEaseCm"
+relate --read-only -d ./data/demo-wardrobe.rl "MATCH (o:Garment {category:'harrington'})-[r:PROPORTION_PAIRS]->(b:Garment {category:'chinos'}) RETURN o.name,b.name,r.reason"
 ```
 
-Run `npm run seed && npm run export-bundle` before committing `data/demo-wardrobe.rl`. The exporter looks in `~/.local/bin` and PATH before using the embedded SDK.
+Run `npm run seed && npm run export-bundle` before committing `data/demo-wardrobe.rl`. The exporter writes through the embedded `@relate/relate` SDK so the bundle opens cleanly in both the pinned SDK and newer Relate CLIs.
 
-### Connect an MCP client
+### Connect an MCP client (live laundry demo)
 
-With the seeded app running, use a second terminal:
+See **[docs/judge-mcp.md](docs/judge-mcp.md)** for a complete replayable judge walkthrough: move the Black Packable Rain Shell to laundry in Threadgraph and watch an external MCP client querying the same live Relate store immediately switch from the Rain Shell (`+5 cm` ease) to the Olive Waxed Chore Jacket (`+4.5 cm` ease).
+
+With the seeded app running on the default store path (`./data/wardrobe`), use a second terminal:
 
 ```sh
 npm run mcp
@@ -126,12 +131,10 @@ npm run build
 
 ## Assets, licenses, and AI assistance
 
-The demo wardrobe and flat-lay SVGs were created for Threadgraph. The generator is in `server/src/services/flatLay.ts`. Third-party packages retain their respective licenses, including Cytoscape.js (MIT) and Lucide icons (ISC). AI coding assistance contributed to implementation, illustration generation code, tests, and documentation. Gemini is optional at runtime.
-
-**Devpost submission reminder:** add the `relate` GitHub topic to the repository.
+The demo wardrobe and flat-lay SVGs were created for Threadgraph. The generator is in `server/src/services/flatLay.ts`. Third-party packages retain their respective licenses, including Cytoscape.js (MIT) and Lucide icons (ISC). AI coding assistants contributed substantially to implementation, illustration generation code, tests, UX refinements, and documentation. Google Gemini (`@google/genai`, requiring a user- or judge-supplied `GEMINI_API_KEY`) is optional at runtime.
 
 ### Editorial lookbooks
 
-Each recommendation includes a zero-key fabric swatch board with textile codes and colors from Relate. Three pre-generated demo PNGs in `data/photos/lookbooks/` illustrate the rainy coffee date outfits. Seeding links each available portrait to its garments.
+Each recommendation includes a zero-key fabric swatch board with textile codes and colors from Relate. Three pre-generated example portraits in `data/photos/lookbooks/` illustrate the default rainy coffee date outfits. Seeding links each example portrait to its garments.
 
-Optionally upload a local try-on reference in Outfit Studio. With `GEMINI_API_KEY` and online AI enabled, Generate Lookbook sends the reference and garment details/photos to Gemini. Set `GEMINI_IMAGE_MODEL` to override `gemini-2.5-flash-image`. Generated portraits stay on disk and Relate caches them by garment set and reference photo version. Remove deletes the reference photo; previously generated portraits remain on disk.
+Optionally upload a try-on reference in Outfit Studio (stored on this local server). With `GEMINI_API_KEY` and online AI enabled, Generate Lookbook sends the uploaded reference and garment details/photos to Google Gemini (`gemini-2.5-flash-image`, overridable via `GEMINI_IMAGE_MODEL`). Generated portraits stay on disk and Relate caches them by garment set and reference photo version. Remove deletes the reference photo; previously generated portraits remain on disk.

@@ -40,7 +40,10 @@ export default function ProfilePhoto({ changed }: { changed: () => void }) {
       {url && <img src={url} alt="Your try-on reference" />}
       <div className="profile-copy">
         <strong>See outfits on you (optional)</strong>
-        <small>The photo stays on this device. Needs the optional AI key.</small>
+        <small>
+          Stored on this local server. Generating AI try-ons sends it to Google
+          Gemini when an API key is configured.
+        </small>
         <div className="profile-actions">
           <label>
             {url ? "Change photo" : "Upload photo"}

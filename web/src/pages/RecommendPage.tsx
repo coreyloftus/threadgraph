@@ -82,9 +82,9 @@ export default function RecommendPage({
     [result, show] = useState<Response>(),
     [busy, wait] = useState(true),
     [msg, say] = useState(""),
-    [cardStatus, setCardStatus] = useState<Record<string, "worn" | "liked">>(
-      {},
-    );
+    [cardStatus, setCardStatus] = useState<
+      Record<string, { worn?: boolean; liked?: boolean }>
+    >({});
   const resultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -148,11 +148,17 @@ export default function RecommendPage({
           : extra),
       });
       if (path === "log") {
-        setCardStatus((prev) => ({ ...prev, [key]: "worn" }));
-        say("Logged. These pieces rest for a few days.");
+        setCardStatus((prev) => ({
+          ...prev,
+          [key]: { ...prev[key], worn: true },
+        }));
+        say("Logged. These pieces move down in your picks for a few days.");
         wait(false);
       } else if (extra?.verdict === "like") {
-        setCardStatus((prev) => ({ ...prev, [key]: "liked" }));
+        setCardStatus((prev) => ({
+          ...prev,
+          [key]: { ...prev[key], liked: true },
+        }));
         say("Saved. You will see more like this.");
         wait(false);
       } else {

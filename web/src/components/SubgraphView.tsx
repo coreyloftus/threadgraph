@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import cytoscape from "cytoscape";
 import { title, type Graph } from "../lib/api";
 import { capitalize, getRelation, slotLabel } from "../lib/labels";
-import { formatLength, useUnit } from "../lib/units";
+import { formatLength, localizeCm, useUnit } from "../lib/units";
 
 type Selected =
   | { kind: "node"; item: Graph["nodes"][number] }
@@ -377,17 +377,23 @@ function EdgeSummary({
   if (typeof props.chestEaseCm === "number") {
     details.push(`Chest ease: ${formatLength(props.chestEaseCm, unit)}`);
   }
-  if (typeof props.lengthDiffCm === "number") {
+  if (typeof props.lengthDeltaCm === "number") {
+    const dir =
+      props.lengthDeltaCm > 0
+        ? "longer outer hem"
+        : props.lengthDeltaCm < 0
+          ? "shorter outer hem"
+          : "matched hem";
     details.push(
-      `Length difference: ${formatLength(Math.abs(props.lengthDiffCm), unit)}`,
+      `Length difference: ${props.lengthDeltaCm > 0 ? "+" : props.lengthDeltaCm < 0 ? "−" : ""}${formatLength(Math.abs(props.lengthDeltaCm), unit)} (${dir})`,
     );
   }
   if (typeof props.reason === "string" && props.reason) {
-    details.push(`Why: ${props.reason.replaceAll("_", " ")}`);
+    details.push(`Why: ${localizeCm(props.reason.replaceAll("_", " "), unit)}`);
   }
   if (Array.isArray(props.reasons) && props.reasons.length) {
     details.push(
-      `Why: ${props.reasons.map((r) => String(r).replaceAll("_", " ")).join(", ")}`,
+      `Why: ${props.reasons.map((r) => localizeCm(String(r).replaceAll("_", " "), unit)).join(", ")}`,
     );
   }
   if (typeof props.scheme === "string" && props.scheme) {

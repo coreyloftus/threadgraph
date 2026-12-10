@@ -105,7 +105,13 @@ export async function embedText(text: string) {
   return deterministicEmbed(text);
 }
 type Evidence = {
-  edges: { type: string; properties: Record<string, unknown> }[];
+  nodes?: { id: string; label?: string }[];
+  edges: {
+    type: string;
+    source?: string;
+    target?: string;
+    properties: Record<string, unknown>;
+  }[];
 };
 export async function generateStylistNote(subgraph: Evidence, prompt: string) {
   if (ai) {
@@ -123,14 +129,26 @@ export async function generateStylistNote(subgraph: Evidence, prompt: string) {
       /* Use the same local explanation when the provider is unavailable. */
     }
   }
-  const edge = (type: string) =>
-    subgraph.edges.find((e) => e.type === type)?.properties;
+  const edge = (type: string) => subgraph.edges.find((e) => e.type === type);
+  const labelOf = (id?: string) =>
+    id ? subgraph.nodes?.find((n) => n.id === id)?.label : undefined;
   const scheme = String(
-    edge("PAIRS_WITH")?.colorScheme ?? "coordinated",
+    edge("PAIRS_WITH")?.properties.colorScheme ?? "coordinated",
   ).replaceAll("_", " ");
-  const ease = edge("LAYERS_OVER")?.chestEaseCm;
-  const silhouette = edge("PROPORTION_PAIRS")?.silhouetteRule;
-  return `The color pairing follows a ${scheme} scheme. ${ease != null ? `The layer has ${ease} cm of chest ease` : silhouette ? `The cut gives the outfit ${silhouette}` : "The bottoms pair with both the top and the shoes"}.`;
+  const layer = edge("LAYERS_OVER");
+  const ease = layer?.properties.chestEaseCm;
+  const outer = labelOf(layer?.source);
+  const inner = labelOf(layer?.target);
+  const silhouette = edge("PROPORTION_PAIRS")?.properties.silhouetteRule;
+  const layerLine =
+    ease != null
+      ? outer && inner
+        ? `${outer} over ${inner} leaves ${ease} cm of chest ease`
+        : `The layer has ${ease} cm of chest ease`
+      : silhouette
+        ? `The cut gives the outfit ${silhouette}`
+        : "The bottoms pair with both the top and the shoes";
+  return `The colors use the ${scheme} palette. ${layerLine}.`;
 }
 
 export type Textile = {

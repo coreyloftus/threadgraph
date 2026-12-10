@@ -35,7 +35,7 @@ export default function OutfitCard({
   index: number;
   occasion: string;
   weather: string;
-  status?: "worn" | "liked";
+  status?: { worn?: boolean; liked?: boolean };
   act: (path: string, o: Outfit, extra?: object) => void;
   busy: boolean;
 }) {
@@ -102,15 +102,15 @@ export default function OutfitCard({
           </div>
           <div className="actions">
             <button
-              disabled={busy || status === "worn"}
+              disabled={busy || !!status?.worn}
               className="primary"
               onClick={() => act("log", o)}
             >
-              {status === "worn" ? "Worn today ✓" : "Wear this today"}
+              {status?.worn ? "Worn today ✓" : "Wear this today"}
             </button>
             <button
               aria-label="Like outfit"
-              aria-pressed={status === "liked"}
+              aria-pressed={!!status?.liked}
               disabled={busy}
               onClick={() => act("feedback", o, { verdict: "like" })}
             >
@@ -125,12 +125,12 @@ export default function OutfitCard({
               <ThumbsDown size={16} />
             </button>
           </div>
-          {status === "worn" && (
+          {status?.worn && (
             <small className="card-feedback">
-              Logged. These pieces rest for a few days.
+              Logged. These pieces move down in your picks for a few days.
             </small>
           )}
-          {status === "liked" && (
+          {status?.liked && (
             <small className="card-feedback">
               Saved. You will see more like this.
             </small>
