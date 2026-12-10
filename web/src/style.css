@@ -1256,3 +1256,138 @@ td {
 .borrow-main h3 {
   margin: 2px 0 8px;
 }
+
+/* Poshmark / Depop Checker & Declutter Advisor */
+.listing-checker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.listing-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.listing-input-row textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 62px;
+}
+.listing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.listing-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.listing-preview img {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e7e3da;
+}
+.buy-verdict {
+  border-left: 5px solid #254435;
+}
+.buy-verdict.verdict-strong {
+  background: #eff5ee;
+  border-color: #254435;
+}
+.buy-verdict.verdict-mid {
+  background: #faf8f2;
+  border-color: #7c8d67;
+}
+.buy-verdict.verdict-skip {
+  background: #fdf6ec;
+  border-color: #b46a1f;
+}
+.verdict-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.verdict-head h2 {
+  margin: 4px 0 0;
+}
+.confidence-ring {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 94px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #203b2e;
+  color: #f7f5f0;
+}
+.verdict-skip .confidence-ring {
+  background: #8f4d15;
+}
+.confidence-ring strong {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 400;
+}
+.confidence-ring span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+.verdict-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.verdict-lists ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13.5px;
+}
+.verdict-lists ul.cautions li {
+  color: #8a4b10;
+}
+.declutter-reasons {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #4f4e48;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sim-receipt {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eef4ec;
+  border: 1px solid #cadac7;
+  font-size: 12px;
+  color: #1f3c2e;
+}
+.declutter-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #8f2d2d;
+  border-color: #e4c1c1;
+}

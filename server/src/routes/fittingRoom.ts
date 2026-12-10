@@ -5,8 +5,9 @@ import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { root } from "../config.js";
-import { FittingRoomService } from "../services/fittingRoomService.js";
+import { FittingRoomService, scoreBuyConfidence } from "../services/fittingRoomService.js";
 import { shopRack } from "../services/shopRack.js";
+import { validatePhoto } from "../services/garmentService.js";
 
 const RL_LIMIT = 20 * 1024 * 1024;
 
@@ -17,7 +18,63 @@ export function fittingRoomRoutes(service: FittingRoomService) {
 
   app.post("/try-on", async (c) => {
     const body = await c.req.json();
-    return c.json(await service.tryOn(body));
+    const tryOn = await service.tryOn(body);
+    return c.json({ ...tryOn, buyAdvice: scoreBuyConfidence(tryOn) });
+  });
+
+  app.post("/try-on/evaluate", async (c) => {
+    const ct = c.req.header("content-type") ?? "";
+    if (ct.includes("multipart/form-data")) {
+      const form = await c.req.formData();
+      const description = String(form.get("description") ?? "").trim();
+      const file = form.get("photo");
+      let image: Buffer | undefined;
+      let mimeType: string | undefined;
+      let filename: string | undefined;
+      if (file instanceof File && file.size > 0) {
+        validatePhoto(file);
+        image = Buffer.from(await file.arrayBuffer());
+        mimeType = file.type;
+        filename = file.name;
+      }
+      if (!description && !image) {
+        throw new HTTPException(400, {
+          message: "Describe the item or upload a screenshot.",
+        });
+      }
+      return c.json(
+        await service.evaluateListing({
+          description,
+          image,
+          mimeType,
+          filename,
+        }),
+      );
+    }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      description?: string;
+    };
+    const description = String(body.description ?? "").trim();
+    if (!description) {
+      throw new HTTPException(400, {
+        message: "Describe the item or upload a screenshot.",
+      });
+    }
+    return c.json(await service.evaluateListing({ description }));
+  });
+
+  app.get("/declutter", async (c) => c.json(await service.declutter()));
+
+  app.post("/declutter/simulate", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { id?: string };
+    if (!body.id) {
+      throw new HTTPException(400, { message: "Provide a garment id." });
+    }
+    try {
+      return c.json(await service.simulateRemoval(body.id));
+    } catch {
+      throw new HTTPException(404, { message: "Garment not found" });
+    }
   });
 
   app.post("/borrow", async (c) => {

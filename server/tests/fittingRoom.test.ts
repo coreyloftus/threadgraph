@@ -87,8 +87,60 @@ describe("FittingRoomService & Borrow a Closet", () => {
     expect(tryRes.status).toBe(200);
     const data = (await tryRes.json()) as {
       receipt: { rolledBack: boolean; nodesBefore: number; nodesAfter: number };
+      buyAdvice: { confidence: number; verdict: string };
     };
     expect(data.receipt.rolledBack).toBe(true);
     expect(data.receipt.nodesBefore).toBe(data.receipt.nodesAfter);
+    expect(data.buyAdvice.confidence).toBeGreaterThan(0);
+
+    const evalRes = await app.request("/api/try-on/evaluate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        description:
+          "Poshmark charcoal lightweight pleated linen trousers, 16.5 in flat waist, 12 in rise, hot summer work and date night",
+      }),
+    });
+    expect(evalRes.status).toBe(200);
+    const evaluated = (await evalRes.json()) as {
+      explicitMeasurements: boolean;
+      buyAdvice: { confidence: number; missingPiece: boolean; verdict: string };
+      tryOn: {
+        garment: { slot: string; waistCm?: number; riseCm?: number };
+        receipt: { rolledBack: boolean; nodesBefore: number; nodesAfter: number };
+      };
+    };
+    expect(evaluated.explicitMeasurements).toBe(true);
+    expect(evaluated.tryOn.garment.slot).toBe("bottom");
+    expect(evaluated.tryOn.garment.waistCm).toBeCloseTo(41.9, 1);
+    expect(evaluated.tryOn.receipt.rolledBack).toBe(true);
+    expect(evaluated.tryOn.receipt.nodesBefore).toBe(
+      evaluated.tryOn.receipt.nodesAfter,
+    );
+    expect(evaluated.buyAdvice.missingPiece).toBe(true);
+    expect(evaluated.buyAdvice.confidence).toBeGreaterThanOrEqual(70);
+
+    const declutterRes = await app.request("/api/declutter");
+    expect(declutterRes.status).toBe(200);
+    const declutter = (await declutterRes.json()) as {
+      candidates: { id: string; sellConfidence: number; overlapWith: unknown }[];
+      totalGarments: number;
+    };
+    expect(declutter.totalGarments).toBe(24);
+    expect(declutter.candidates.length).toBe(24);
+    expect(declutter.candidates[0].sellConfidence).toBeGreaterThan(50);
+
+    const simRes = await app.request("/api/declutter/simulate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: declutter.candidates[0].id }),
+    });
+    expect(simRes.status).toBe(200);
+    const sim = (await simRes.json()) as {
+      receipt: { nodesBefore: number; nodesInside: number; nodesAfter: number; rolledBack: boolean };
+    };
+    expect(sim.receipt.rolledBack).toBe(true);
+    expect(sim.receipt.nodesInside).toBe(sim.receipt.nodesBefore - 1);
+    expect(sim.receipt.nodesBefore).toBe(sim.receipt.nodesAfter);
   });
 });

@@ -14,6 +14,122 @@ import {
 } from "../domain/types.js";
 import { embedText } from "./aiService.js";
 import { GarmentService } from "./garmentService.js";
+import { parseMarketplaceListing } from "./listingParser.js";
+
+export type BuyAdvice = {
+  confidence: number;
+  verdict: "Strong buy" | "Good fit" | "Borderline" | "Skip — redundant" | "Skip — fit risk";
+  missingPiece: boolean;
+  reasons: string[];
+  cautions: string[];
+};
+
+export function scoreBuyConfidence(res: TryOnResult): BuyAdvice {
+  const { summary, blockedLayers, closestOwned, garment } = res;
+  const reasons: string[] = [];
+  const cautions: string[] = [];
+
+  // 1. Outfit leverage (0..40)
+  const outfitPts = Math.min(40, Math.round((summary.unlockedOutfits / 240) * 40));
+  if (summary.unlockedOutfits >= 180) {
+    reasons.push(
+      `High versatility: unlocks ${summary.unlockedOutfits} outfits across ${summary.totalConnections} pieces you own.`,
+    );
+  } else if (summary.unlockedOutfits > 0) {
+    reasons.push(
+      `Maps to ${summary.totalConnections} pieces in your closet and builds ${summary.unlockedOutfits} outfits.`,
+    );
+  } else {
+    cautions.push("Does not complete a full outfit with your current clean pieces.");
+  }
+
+  // 2. Closet gap closure — "is it a missing piece?" (0..28)
+  const gapPts = Math.min(28, summary.filledCells.length * 10);
+  const missingPiece = summary.filledCells.length > 0;
+  if (missingPiece) {
+    const sample = summary.filledCells
+      .slice(0, 3)
+      .map((c) => c.replace("/", " in ") + " weather")
+      .join(", ");
+    reasons.push(
+      `Missing piece: fills ${summary.filledCells.length} closet ${summary.filledCells.length === 1 ? "gap" : "gaps"} (${sample}).`,
+    );
+  }
+
+  // 3. Physical layering compatibility (0..22)
+  let fitPts = 18;
+  const totalCompat = summary.layerMatches + blockedLayers.length;
+  if (garment.slot === "outerwear" && summary.totalSweaters > 0) {
+    const ratio = summary.sweatersFit / summary.totalSweaters;
+    fitPts = Math.round(ratio * 22);
+    if (summary.sweatersFit === summary.totalSweaters) {
+      reasons.push(
+        `Clean physical fit over all ${summary.totalSweaters} of your sweaters.`,
+      );
+    } else if (summary.sweatersFit === 0) {
+      cautions.push(
+        `Too tight over all ${summary.totalSweaters} sweaters in your closet — try sizing up on the slider.`,
+      );
+    } else {
+      cautions.push(
+        `Fits ${summary.sweatersFit} of ${summary.totalSweaters} sweaters; blocked over ${blockedLayers[0]?.name ?? "heavier knits"}.`,
+      );
+    }
+  } else if (totalCompat > 0) {
+    fitPts = Math.round((summary.layerMatches / totalCompat) * 22);
+    if (summary.layerMatches > 0) {
+      reasons.push(
+        `Cleanly layers with ${summary.layerMatches} of ${totalCompat} compatible closet pieces.`,
+      );
+    }
+    if (blockedLayers.length > 0) {
+      cautions.push(
+        `Too tight with ${blockedLayers[0].name}: ${blockedLayers[0].reason}.`,
+      );
+    }
+  }
+
+  // 4. Novelty vs redundancy from Relate's vector index (-24..+14)
+  const topTwin = closestOwned[0];
+  let noveltyPts = 14;
+  if (topTwin && topTwin.similarity >= 0.88) {
+    noveltyPts = missingPiece ? -8 : -24;
+    cautions.push(
+      `Very close to ${topTwin.name} you already own (${Math.round(topTwin.similarity * 100)}% Relate vector match).`,
+    );
+  } else if (topTwin && topTwin.similarity >= 0.8) {
+    noveltyPts = missingPiece ? 4 : -10;
+    cautions.push(
+      `Overlaps with your ${topTwin.name} (${Math.round(topTwin.similarity * 100)}% similar).`,
+    );
+  } else if (topTwin) {
+    reasons.push(
+      `Distinct from your closet (closest piece is ${topTwin.name} at ${Math.round(topTwin.similarity * 100)}% similarity).`,
+    );
+  }
+
+  const raw = Math.max(5, Math.min(98, outfitPts + gapPts + fitPts + noveltyPts));
+
+  let verdict: BuyAdvice["verdict"];
+  if (
+    garment.slot === "outerwear" &&
+    summary.totalSweaters > 0 &&
+    summary.sweatersFit === 0 &&
+    summary.unlockedOutfits < 100
+  ) {
+    verdict = "Skip — fit risk";
+  } else if (topTwin && topTwin.similarity >= 0.88 && !missingPiece && raw < 65) {
+    verdict = "Skip — redundant";
+  } else if (raw >= 74) {
+    verdict = "Strong buy";
+  } else if (raw >= 54) {
+    verdict = "Good fit";
+  } else {
+    verdict = "Borderline";
+  }
+
+  return { confidence: raw, verdict, missingPiece, reasons, cautions };
+}
 
 export type LayerMatch = {
   id: string;
@@ -77,6 +193,46 @@ export type BorrowedEvaluation = {
   filledCells: string[];
   closestOwned: { id: string; name: string; similarity: number } | null;
   engineMs: number;
+};
+
+export type DeclutterCandidate = {
+  id: string;
+  name: string;
+  slot: string;
+  primaryColor: string;
+  fabric: string;
+  wearCount: number;
+  connections: number;
+  outfitsAffected: number;
+  brokenCells: string[];
+  overlapWith: { id: string; name: string; similarity: number } | null;
+  sellConfidence: number;
+  verdict: "Top sell / donate candidate" | "Safe to let go" | "Keep — load-bearing";
+  reasons: string[];
+};
+
+export type DeclutterResult = {
+  candidates: DeclutterCandidate[];
+  totalGarments: number;
+  totalOutfits: number;
+  engineMs: number;
+};
+
+export type RemoveSimulation = {
+  garmentId: string;
+  garmentName: string;
+  outfitsBefore: number;
+  outfitsAfter: number;
+  outfitsLost: number;
+  brokenCells: string[];
+  safeToSell: boolean;
+  receipt: {
+    nodesBefore: number;
+    nodesInside: number;
+    nodesAfter: number;
+    engineMs: number;
+    rolledBack: true;
+  };
 };
 
 export type BorrowResult = {
@@ -369,6 +525,263 @@ export class FittingRoomService {
         engineMs: Math.round(inside.engine.elapsedMs * 10) / 10,
         wallMs,
         vectorSeesVirtual: inside.vectorSeesVirtual,
+        rolledBack: true,
+      },
+    };
+  }
+
+  async evaluateListing(input: {
+    description?: string;
+    image?: Buffer;
+    mimeType?: string;
+    filename?: string;
+  }) {
+    const parsed = await parseMarketplaceListing(input);
+    const tryOn = await this.tryOn(parsed.garment);
+    const buyAdvice = scoreBuyConfidence(tryOn);
+    return {
+      source: parsed.source,
+      explicitMeasurements: parsed.explicitMeasurements,
+      buyAdvice,
+      tryOn,
+    };
+  }
+
+  async declutter(): Promise<DeclutterResult> {
+    const t0 = performance.now();
+    return this.store.read(async (conn) => {
+      const c = measured(conn);
+      const garments = c
+        .query("MATCH (g:Garment) RETURN properties(g) AS g ORDER BY g.name")
+        .rows.map((r) => r.g as Garment);
+
+      const wearRows = c
+        .query(
+          "MATCH (g:Garment)<-[:INCLUDES]-(:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN g.id AS id, count(DISTINCT w) AS wears",
+        )
+        .rows as { id: string; wears: number }[];
+      const wearMap = new Map(wearRows.map((r) => [String(r.id), Number(r.wears)]));
+
+      const degreeRows = c
+        .query(
+          "MATCH (g:Garment) OPTIONAL MATCH (g)-[r:LAYERS_OVER|PROPORTION_PAIRS|PAIRS_WITH]-(:Garment) RETURN g.id AS id, count(DISTINCT r) AS deg",
+        )
+        .rows as { id: string; deg: number }[];
+      const degMap = new Map(degreeRows.map((r) => [String(r.id), Number(r.deg)]));
+
+      const catalog = (await c.queryAsync(catalogQuery({}), {})).rows as {
+        ids: string[];
+        occasions: string[];
+        weathers: string[];
+      }[];
+
+      const uniqueOutfits = new Map<
+        string,
+        { ids: string[]; cells: string[] }
+      >();
+      const cellTotals = new Map<string, number>();
+      for (const row of catalog) {
+        const key = JSON.stringify(row.ids);
+        if (uniqueOutfits.has(key)) continue;
+        const cells: string[] = [];
+        for (const o of row.occasions)
+          for (const w of row.weathers) {
+            const cell = `${o}/${w}`;
+            cells.push(cell);
+            cellTotals.set(cell, (cellTotals.get(cell) ?? 0) + 1);
+          }
+        uniqueOutfits.set(key, { ids: row.ids, cells });
+      }
+
+      const candidates: DeclutterCandidate[] = [];
+      for (const g of garments) {
+        const peers = c
+          .query(
+            "MATCH (o:Garment {slot:$slot}) WHERE o.id <> $id RETURN o.id AS id, o.name AS name, vector.similarity.cosine(o.embedding, $q) AS sim ORDER BY sim DESC LIMIT 1",
+            { slot: g.slot, id: g.id, q: g.embedding },
+          )
+          .rows as { id: string; name: string; sim: number }[];
+        const topPeer = peers[0]
+          ? {
+              id: String(peers[0].id),
+              name: String(peers[0].name),
+              similarity: Math.round(Number(peers[0].sim) * 1000) / 1000,
+            }
+          : null;
+
+        let outfitsAffected = 0;
+        const cellHits = new Map<string, number>();
+        for (const outfit of uniqueOutfits.values()) {
+          if (!outfit.ids.includes(g.id)) continue;
+          outfitsAffected++;
+          for (const cell of outfit.cells)
+            cellHits.set(cell, (cellHits.get(cell) ?? 0) + 1);
+        }
+
+        const brokenCells: string[] = [];
+        for (const [cell, hit] of cellHits.entries()) {
+          if (hit >= (cellTotals.get(cell) ?? 0)) brokenCells.push(cell);
+        }
+        brokenCells.sort();
+
+        const wearCount = wearMap.get(g.id) ?? 0;
+        const connections = degMap.get(g.id) ?? 0;
+        const sim = topPeer?.similarity ?? 0;
+        const totalOutfits = Math.max(1, uniqueOutfits.size);
+        const outfitShare = outfitsAffected / totalOutfits;
+
+        // Higher score = stronger sell/donate candidate
+        let score = 20;
+        if (sim >= 0.8) score += 34;
+        else if (sim >= 0.7) score += 24;
+        else if (sim >= 0.6) score += 12;
+
+        if (brokenCells.length === 0) score += 22;
+        else score -= brokenCells.length * 25;
+
+        if (wearCount === 0) score += 16;
+        else score -= Math.min(18, wearCount * 8);
+
+        if (outfitShare < 0.08) score += 12;
+        else if (outfitShare > 0.35) score -= 18;
+
+        const sellConfidence = Math.max(5, Math.min(96, Math.round(score)));
+        const verdict: DeclutterCandidate["verdict"] =
+          brokenCells.length > 0
+            ? "Keep — load-bearing"
+            : sellConfidence >= 68
+              ? "Top sell / donate candidate"
+              : sellConfidence >= 45
+                ? "Safe to let go"
+                : "Keep — load-bearing";
+
+        const reasons: string[] = [];
+        if (topPeer) {
+          reasons.push(
+            `${Math.round(sim * 100)}% similar to your ${topPeer.name} (same category).`,
+          );
+        }
+        if (brokenCells.length === 0) {
+          reasons.push(
+            "Removing it leaves zero occasion–weather coverage gaps.",
+          );
+        } else {
+          reasons.push(
+            `Load-bearing: only piece covering ${brokenCells.map((x) => x.replace("/", " in ") + " weather").join(", ")}.`,
+          );
+        }
+        reasons.push(
+          wearCount === 0
+            ? "0 wears logged in your wear history."
+            : `Worn ${wearCount} ${wearCount === 1 ? "time" : "times"} recently.`,
+        );
+
+        candidates.push({
+          id: g.id,
+          name: g.name,
+          slot: g.slot,
+          primaryColor: g.primaryColor,
+          fabric: g.fabric,
+          wearCount,
+          connections,
+          outfitsAffected,
+          brokenCells,
+          overlapWith: topPeer,
+          sellConfidence,
+          verdict,
+          reasons,
+        });
+      }
+
+      candidates.sort(
+        (a, b) =>
+          b.sellConfidence - a.sellConfidence ||
+          a.brokenCells.length - b.brokenCells.length,
+      );
+
+      return {
+        candidates,
+        totalGarments: garments.length,
+        totalOutfits: uniqueOutfits.size,
+        engineMs: Math.round((performance.now() - t0) * 10) / 10,
+      };
+    });
+  }
+
+  async simulateRemoval(garmentId: string): Promise<RemoveSimulation> {
+    const before = await this.counts();
+    const res = await this.store.transaction(
+      async (conn) => {
+        const c = measured(conn);
+        const found = c.query(
+          "MATCH (g:Garment {id:$id}) RETURN g.name AS name",
+          { id: garmentId },
+        ).rows[0];
+        if (!found) throw new Error("Garment not found");
+
+        const beforeRows = (await c.queryAsync(catalogQuery({}), {})).rows as {
+          ids: string[];
+          occasions: string[];
+          weathers: string[];
+        }[];
+        const outfitsBefore = new Set(
+          beforeRows.map((r) => JSON.stringify(r.ids)),
+        ).size;
+        const cellsBefore = new Set<string>();
+        for (const r of beforeRows)
+          for (const o of r.occasions)
+            for (const w of r.weathers) cellsBefore.add(`${o}/${w}`);
+
+        // Speculative DETACH DELETE inside rolled-back transaction
+        c.query("MATCH (g:Garment {id:$id}) DETACH DELETE g", { id: garmentId });
+        const nodesInside = Number(
+          c.query("MATCH (n) RETURN count(n) AS n").rows[0]?.n ?? 0,
+        );
+
+        const afterRows = (await c.queryAsync(catalogQuery({}), {})).rows as {
+          ids: string[];
+          occasions: string[];
+          weathers: string[];
+        }[];
+        const outfitsAfter = new Set(
+          afterRows.map((r) => JSON.stringify(r.ids)),
+        ).size;
+        const cellsAfter = new Set<string>();
+        for (const r of afterRows)
+          for (const o of r.occasions)
+            for (const w of r.weathers) cellsAfter.add(`${o}/${w}`);
+
+        const brokenCells = [...cellsBefore]
+          .filter((cell) => !cellsAfter.has(cell))
+          .sort();
+
+        return {
+          garmentName: String(found.name),
+          outfitsBefore,
+          outfitsAfter,
+          outfitsLost: Math.max(0, outfitsBefore - outfitsAfter),
+          brokenCells,
+          nodesInside,
+          engineMs: Math.round(c.engineMetrics.elapsedMs * 10) / 10,
+        };
+      },
+      { rollback: true },
+    );
+    const after = await this.counts();
+
+    return {
+      garmentId,
+      garmentName: res.garmentName,
+      outfitsBefore: res.outfitsBefore,
+      outfitsAfter: res.outfitsAfter,
+      outfitsLost: res.outfitsLost,
+      brokenCells: res.brokenCells,
+      safeToSell: res.brokenCells.length === 0,
+      receipt: {
+        nodesBefore: before.nodes,
+        nodesInside: res.nodesInside,
+        nodesAfter: after.nodes,
+        engineMs: res.engineMs,
         rolledBack: true,
       },
     };

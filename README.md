@@ -67,9 +67,11 @@ RETURN base.name, shell.name, similarity, length(path)
 ORDER BY similarity DESC LIMIT 10
 ```
 
-**Fitting room (try before you buy).** Open **Try on** (`/try`), pick the Navy Unstructured Blazer, and move from Size S (57 cm) to XL (60.5 cm). Each change runs inside a rolled-back Relate transaction (~65–97 ms): both the graph traversal and the 256-dim vector index see the uncommitted garment, unlocked outfits jump from **54 to 288** as sweater layering edges snap on, blocked sweaters show the exact shortfall in cm/in, and Relate rolls back with zero bytes written (invisible to any live WAL-following MCP agent).
+**Fitting room (Poshmark/Depop buy checker + live size slider).** Open **Try on** (`/try`) to paste/upload a Poshmark or Depop screenshot or describe a find in plain English (with flat measurements in inches or cm). `POST /api/try-on/evaluate` extracts the garment, runs a rolled-back Relate transaction (~65–97 ms), and returns a graph-backed **Buy Confidence (0–100%)** verdict showing whether it is a missing piece, how many pieces and outfits it maps to, any physical fit conflicts, and vector similarity against pieces you already own. Or pick the Navy Unstructured Blazer from the shop rack and slide from Size S (57 cm) to XL (60.5 cm) to watch unlocked outfits jump from **54 to 288** with zero bytes written.
 
 ![Threadgraph Fitting Room rolled-back Relate what-if](docs/fitting-room.png)
+
+**Sell / donate overlap advisor (rolled-back `DETACH DELETE`).** Switch to **Sell / donate** on `/try` (`GET /api/declutter`). Relate scores every garment you own by vector similarity overlap with siblings in the same slot, zero broken occasion–weather coverage, and wear history. Click **Simulate removing** (`POST /api/declutter/simulate`) to run a rolled-back `DETACH DELETE` (`Nodes 66 → 65 → 66`) that proves exactly how many outfits remain and confirms zero coverage gaps before you sell or donate anything.
 
 **Borrow a closet (`.rl` portability).** Switch to **Borrow a closet (.rl)** on `/try` and click **Open Sam's Closet (demo .rl)** (backed by the committed `data/friend-closet.rl`) or upload any `.rl` file. Threadgraph opens both embedded Relate stores in one process (the friend's file read-only), runs each borrowed piece in a rolled-back transaction against your closet, and leaves both `.rl` files unchanged. Click **Download my closet (.rl)** (`GET /api/closet.rl`) to share your own closet as a single file.
 

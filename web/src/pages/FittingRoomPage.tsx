@@ -3,8 +3,11 @@ import {
   CheckCircle2,
   Download,
   FolderOpen,
+  ImagePlus,
+  Recycle,
   ShoppingBag,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { api, title, type Graph } from "../lib/api";
@@ -87,6 +90,19 @@ type BlockedLayer = {
   reason: string;
 };
 
+type BuyAdvice = {
+  confidence: number;
+  verdict:
+    | "Strong buy"
+    | "Good fit"
+    | "Borderline"
+    | "Skip — redundant"
+    | "Skip — fit risk";
+  missingPiece: boolean;
+  reasons: string[];
+  cautions: string[];
+};
+
 type TryOnResult = {
   garment: ShopGarment;
   summary: {
@@ -114,6 +130,7 @@ type TryOnResult = {
     vectorSeesVirtual: boolean;
     rolledBack: true;
   };
+  buyAdvice?: BuyAdvice;
 };
 
 type BorrowedEvaluation = {
@@ -142,6 +159,64 @@ type BorrowResult = {
   totalWallMs: number;
 };
 
+type DeclutterCandidate = {
+  id: string;
+  name: string;
+  slot: string;
+  primaryColor: string;
+  fabric: string;
+  wearCount: number;
+  connections: number;
+  outfitsAffected: number;
+  brokenCells: string[];
+  overlapWith: { id: string; name: string; similarity: number } | null;
+  sellConfidence: number;
+  verdict:
+    | "Top sell / donate candidate"
+    | "Safe to let go"
+    | "Keep — load-bearing";
+  reasons: string[];
+};
+
+type DeclutterResult = {
+  candidates: DeclutterCandidate[];
+  totalGarments: number;
+  totalOutfits: number;
+  engineMs: number;
+};
+
+type RemoveSimulation = {
+  garmentId: string;
+  garmentName: string;
+  outfitsBefore: number;
+  outfitsAfter: number;
+  outfitsLost: number;
+  brokenCells: string[];
+  safeToSell: boolean;
+  receipt: {
+    nodesBefore: number;
+    nodesInside: number;
+    nodesAfter: number;
+    engineMs: number;
+    rolledBack: true;
+  };
+};
+
+const LISTING_PRESETS = [
+  {
+    label: "Poshmark linen trousers (gap filler)",
+    text: "Poshmark charcoal lightweight pleated linen trousers, 16.5 in flat waist, 12 in rise, hot summer work and date night",
+  },
+  {
+    label: "Depop olive waxed jacket (overlap check)",
+    text: "Depop vintage olive waxed cotton chore jacket, 23.8 in pit-to-pit, 28 in length, cool rain casual and date night",
+  },
+  {
+    label: "Depop slim navy blazer (fit risk)",
+    text: "Depop slim navy wool blazer, 22.4 in pit-to-pit, 28 in length, cool work and date night",
+  },
+];
+
 export default function FittingRoomPage({
   reload,
   navigate,
@@ -149,7 +224,7 @@ export default function FittingRoomPage({
   reload: () => void;
   navigate: (url: string) => void;
 }) {
-  const [mode, setMode] = useState<"shop" | "borrow">("shop");
+  const [mode, setMode] = useState<"shop" | "borrow" | "declutter">("shop");
   const [unit, setUnit] = useUnit();
   const [rack, setRack] = useState<ShopItem[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -160,8 +235,23 @@ export default function FittingRoomPage({
   const [buying, setBuying] = useState(false);
   const [notice, setNotice] = useState("");
   const [addedName, setAddedName] = useState("");
+
+  // Poshmark / Depop listing checker
+  const [listingText, setListingText] = useState("");
+  const [listingPhoto, setListingPhoto] = useState<File | null>(null);
+  const [listingPhotoUrl, setListingPhotoUrl] = useState<string | null>(null);
+  const [evaluating, setEvaluating] = useState(false);
+
+  // Borrow a closet (.rl)
   const [borrow, setBorrow] = useState<BorrowResult | null>(null);
   const [borrowing, setBorrowing] = useState(false);
+
+  // Sell / Donate (Declutter)
+  const [declutter, setDeclutter] = useState<DeclutterResult | null>(null);
+  const [decluttering, setDecluttering] = useState(false);
+  const [sims, setSims] = useState<Record<string, RemoveSimulation>>({});
+  const [simBusy, setSimBusy] = useState<string>("");
+
   const reqId = useRef(0);
 
   useEffect(() => {
@@ -201,6 +291,25 @@ export default function FittingRoomPage({
     return () => window.clearTimeout(timer);
   }, [draft]);
 
+  useEffect(() => {
+    if (mode !== "declutter" || declutter || decluttering) return;
+    setDecluttering(true);
+    api<DeclutterResult>("declutter")
+      .then((res) => setDeclutter(res))
+      .catch((e) => setNotice(errorText(e)))
+      .finally(() => setDecluttering(false));
+  }, [mode, declutter, decluttering]);
+
+  useEffect(() => {
+    if (!listingPhoto) {
+      setListingPhotoUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(listingPhoto);
+    setListingPhotoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [listingPhoto]);
+
   const activeItem = rack.find((x) => x.id === activeId);
 
   function pickRackItem(item: ShopItem) {
@@ -218,6 +327,37 @@ export default function FittingRoomPage({
     setDraft({ ...draft, ...dims });
   }
 
+  async function evaluateFind(overrideText?: string) {
+    const desc = (overrideText ?? listingText).trim();
+    if (!desc && !listingPhoto) return;
+    setEvaluating(true);
+    setNotice("");
+    setAddedName("");
+    try {
+      let payload: FormData | { description: string };
+      if (listingPhoto) {
+        const fd = new FormData();
+        fd.append("photo", listingPhoto);
+        if (desc) fd.append("description", desc);
+        payload = fd;
+      } else {
+        payload = { description: desc };
+      }
+      const res = await api<{
+        buyAdvice: BuyAdvice;
+        tryOn: TryOnResult;
+      }>("try-on/evaluate", payload);
+      setActiveId("");
+      setSizeLabel("Listing");
+      setDraft(res.tryOn.garment);
+      setResult({ ...res.tryOn, buyAdvice: res.buyAdvice });
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      setEvaluating(false);
+    }
+  }
+
   async function buyPiece() {
     if (!draft) return;
     setBuying(true);
@@ -225,6 +365,7 @@ export default function FittingRoomPage({
     try {
       await api("garments", draft);
       setAddedName(draft.name);
+      setDeclutter(null);
       reload();
       setNotice(`Added ${draft.name} to your closet.`);
     } catch (e) {
@@ -268,7 +409,34 @@ export default function FittingRoomPage({
     setMode("shop");
   }
 
-  const slider = activeItem?.slider ??
+  async function runRemovalSim(id: string) {
+    setSimBusy(id);
+    setNotice("");
+    try {
+      const sim = await api<RemoveSimulation>("declutter/simulate", { id });
+      setSims((prev) => ({ ...prev, [id]: sim }));
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      setSimBusy("");
+    }
+  }
+
+  async function deleteGarment(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from your closet? This cannot be undone.`))
+      return;
+    try {
+      await api("garments/" + id, undefined, "DELETE");
+      reload();
+      setNotice(`Removed ${name} from your closet.`);
+      setDeclutter(null);
+    } catch (e) {
+      setNotice(errorText(e));
+    }
+  }
+
+  const slider =
+    activeItem?.slider ??
     (draft?.pitToPitCm != null
       ? {
           field: "pitToPitCm" as const,
@@ -290,27 +458,24 @@ export default function FittingRoomPage({
   const sliderVal =
     slider && draft ? (draft[slider.field] ?? slider.min) : undefined;
 
+  const advice = result?.buyAdvice;
+
   return (
     <>
       <header className="studio-head">
         <div>
           <h1>Fitting room</h1>
           <p>
-            Try a new piece — or borrow from a friend&apos;s <code>.rl</code>{" "}
-            closet — inside a rolled-back Relate transaction. Zero bytes written.
+            Test a Poshmark/Depop find, borrow a friend&apos;s{" "}
+            <code>.rl</code> closet, or see what to sell — all via rolled-back
+            Relate transactions.
           </p>
         </div>
         <div className="unit-toggle" role="group" aria-label="Units">
-          <button
-            aria-pressed={unit === "in"}
-            onClick={() => setUnit("in")}
-          >
+          <button aria-pressed={unit === "in"} onClick={() => setUnit("in")}>
             in
           </button>
-          <button
-            aria-pressed={unit === "cm"}
-            onClick={() => setUnit("cm")}
-          >
+          <button aria-pressed={unit === "cm"} onClick={() => setUnit("cm")}>
             cm
           </button>
         </div>
@@ -324,7 +489,7 @@ export default function FittingRoomPage({
           onClick={() => setMode("shop")}
         >
           <ShoppingBag size={16} />
-          Try before you buy
+          Check a find
         </button>
         <button
           role="tab"
@@ -334,6 +499,15 @@ export default function FittingRoomPage({
         >
           <FolderOpen size={16} />
           Borrow a closet (.rl)
+        </button>
+        <button
+          role="tab"
+          aria-selected={mode === "declutter"}
+          aria-pressed={mode === "declutter"}
+          onClick={() => setMode("declutter")}
+        >
+          <Recycle size={16} />
+          Sell / donate
         </button>
       </div>
 
@@ -345,11 +519,131 @@ export default function FittingRoomPage({
 
       {mode === "shop" && (
         <>
+          <section
+            className="card listing-checker"
+            onPaste={(e) => {
+              const file = Array.from(e.clipboardData.files).find((f) =>
+                f.type.startsWith("image/"),
+              );
+              if (file) setListingPhoto(file);
+            }}
+          >
+            <div className="row">
+              <h2>Check a Poshmark, Depop, or store find</h2>
+              <small className="muted">
+                Describe it or drop/paste a screenshot — get a graph-backed Buy
+                Confidence score.
+              </small>
+            </div>
+            <div className="listing-input-row">
+              <textarea
+                rows={2}
+                aria-label="Describe a marketplace find"
+                placeholder='e.g. "Depop vintage olive jacket, 23.5 in pit-to-pit, 27 in length, cool rain casual"'
+                value={listingText}
+                onChange={(e) => setListingText(e.target.value)}
+              />
+              <div className="listing-actions">
+                <label className="btn-like">
+                  <ImagePlus size={16} />
+                  {listingPhoto ? "Change image" : "Upload screenshot"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) setListingPhoto(f);
+                    }}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  disabled={evaluating || (!listingText.trim() && !listingPhoto)}
+                  onClick={() => void evaluateFind()}
+                >
+                  <Sparkles size={16} />
+                  {evaluating ? "Checking graph…" : "Should I buy this?"}
+                </button>
+              </div>
+            </div>
+            {listingPhotoUrl && (
+              <div className="listing-preview">
+                <img src={listingPhotoUrl} alt="Uploaded listing preview" />
+                <button
+                  onClick={() => setListingPhoto(null)}
+                  className="text-link"
+                >
+                  Remove screenshot
+                </button>
+              </div>
+            )}
+            <div className="pills">
+              {LISTING_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  disabled={evaluating}
+                  onClick={() => {
+                    setListingText(p.text);
+                    void evaluateFind(p.text);
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {advice && draft && (
+            <section
+              className={
+                "card buy-verdict " +
+                (advice.verdict.startsWith("Skip")
+                  ? "verdict-skip"
+                  : advice.verdict === "Strong buy"
+                    ? "verdict-strong"
+                    : "verdict-mid")
+              }
+            >
+              <div className="verdict-head">
+                <div>
+                  <small className="mono">
+                    BUY CONFIDENCE · ROLLED-BACK RELATE VERDICT
+                  </small>
+                  <h2>
+                    {advice.verdict}
+                    {advice.missingPiece ? " · Missing piece" : ""}
+                  </h2>
+                </div>
+                <div className="confidence-ring">
+                  <strong>{advice.confidence}%</strong>
+                  <span>confidence</span>
+                </div>
+              </div>
+              <div className="verdict-lists">
+                {advice.reasons.length > 0 && (
+                  <ul>
+                    {advice.reasons.map((r) => (
+                      <li key={r}>✓ {localizeCm(r, unit)}</li>
+                    ))}
+                  </ul>
+                )}
+                {advice.cautions.length > 0 && (
+                  <ul className="cautions">
+                    {advice.cautions.map((c) => (
+                      <li key={c}>⚠ {localizeCm(c, unit)}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          )}
+
           <section className="card">
             <div className="row">
-              <h2>Shop rack</h2>
+              <h2>Or pick from the shop rack</h2>
               <small className="muted">
-                Pick a piece, then change size to watch your graph react live.
+                Change size to watch edges snap on/off live.
               </small>
             </div>
             <div className="rack-grid">
@@ -634,8 +928,8 @@ export default function FittingRoomPage({
                 </div>
                 <p className="muted">
                   Live connections computed inside the rolled-back Relate
-                  transaction. Drag the chest slider above to watch edges snap
-                  on and off.
+                  transaction. Drag the slider above to watch edges snap on and
+                  off.
                 </p>
                 <Suspense fallback={<p>Loading graph…</p>}>
                   <SubgraphView graph={result.subgraph} />
@@ -788,6 +1082,102 @@ export default function FittingRoomPage({
             </section>
           )}
         </>
+      )}
+
+      {mode === "declutter" && (
+        <section className="card">
+          <div className="row">
+            <h2>Pieces you could sell or donate</h2>
+            {declutter && (
+              <span className="metric">
+                Relate · {declutter.engineMs.toFixed(0)} ms
+              </span>
+            )}
+          </div>
+          <p className="muted">
+            Ranked by Relate vector overlap with other pieces you own, zero
+            broken weather/occasion coverage, and low wear history. Test any
+            piece with a rolled-back <code>DETACH DELETE</code> before you let
+            it go.
+          </p>
+
+          {decluttering && <p>Analyzing closet overlap in Relate…</p>}
+
+          {declutter && (
+            <div className="borrow-list">
+              {declutter.candidates.slice(0, 12).map((c) => {
+                const sim = sims[c.id];
+                return (
+                  <article className="borrow-row" key={c.id}>
+                    <div className="borrow-main">
+                      <small className="muted">
+                        {slotLabel[c.slot] ?? c.slot} · {title(c.primaryColor)}{" "}
+                        · {c.fabric} · {c.connections} graph links
+                      </small>
+                      <h3>{c.name}</h3>
+                      <div className="constraints">
+                        <span
+                          className={
+                            c.verdict === "Top sell / donate candidate"
+                              ? "relaxed"
+                              : c.verdict === "Safe to let go"
+                                ? "matched"
+                                : "matched"
+                          }
+                        >
+                          {c.sellConfidence}% · {c.verdict}
+                        </span>
+                        {c.overlapWith && (
+                          <span className="relaxed">
+                            {Math.round(c.overlapWith.similarity * 100)}%
+                            overlap with {c.overlapWith.name}
+                          </span>
+                        )}
+                      </div>
+                      <ul className="declutter-reasons">
+                        {c.reasons.map((r) => (
+                          <li key={r}>{r}</li>
+                        ))}
+                      </ul>
+                      {sim && (
+                        <div className="sim-receipt mono">
+                          Rolled-back Relate DELETE (Nodes{" "}
+                          {sim.receipt.nodesBefore} → {sim.receipt.nodesInside}{" "}
+                          → {sim.receipt.nodesAfter} in{" "}
+                          {sim.receipt.engineMs.toFixed(1)} ms):{" "}
+                          <strong>
+                            {sim.outfitsBefore} → {sim.outfitsAfter} outfits
+                          </strong>{" "}
+                          ·{" "}
+                          {sim.safeToSell
+                            ? "0 coverage gaps broken (safe to sell)"
+                            : `Breaks ${sim.brokenCells.map(formatCell).join(", ")}`}
+                        </div>
+                      )}
+                    </div>
+                    <div className="declutter-actions">
+                      <button
+                        disabled={simBusy === c.id}
+                        onClick={() => void runRemovalSim(c.id)}
+                      >
+                        {simBusy === c.id
+                          ? "Simulating…"
+                          : "Simulate removing"}
+                      </button>
+                      <button
+                        className="danger-btn"
+                        onClick={() => void deleteGarment(c.id, c.name)}
+                      >
+                        <Trash2 size={14} />
+                        Sell / remove
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
     </>
   );
