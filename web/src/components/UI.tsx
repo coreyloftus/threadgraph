@@ -1,4 +1,7 @@
 import { colors, hex, title, type Piece, type Metrics } from "../lib/api";
+import { slotLabel } from "../lib/labels";
+import { formatLength, useUnit } from "../lib/units";
+
 export function Pills({
   values,
   selected,
@@ -23,18 +26,21 @@ export function Pills({
     </div>
   );
 }
+
 export function Select({
   label,
   values,
   value,
   change,
   all,
+  labels,
 }: {
   label: string;
   values: string[];
   value: string;
   change: (s: string) => void;
   all?: string;
+  labels?: Record<string, string>;
 }) {
   return (
     <label>
@@ -43,16 +49,18 @@ export function Select({
         {all && <option value="">{all}</option>}
         {values.map((v) => (
           <option key={v} value={v}>
-            {title(v)}
+            {labels?.[v] ?? title(v)}
           </option>
         ))}
       </select>
     </label>
   );
 }
+
 export function Timing({ m }: { m: Metrics }) {
   return <small className="metric">Relate · {m.elapsedMs.toFixed(1)} ms</small>;
 }
+
 export function CypherDrawer({ query, m }: { query: string; m: Metrics }) {
   return (
     <details>
@@ -65,7 +73,29 @@ export function CypherDrawer({ query, m }: { query: string; m: Metrics }) {
     </details>
   );
 }
-export function GarmentCard({ g }: { g: Piece }) {
+
+export function GarmentCard({
+  g,
+  showSize = false,
+}: {
+  g: Piece;
+  showSize?: boolean;
+}) {
+  const [unit] = useUnit();
+  let sizeText = "";
+  if (showSize) {
+    const flatParts = [
+      g.pitToPitCm && `Chest ${formatLength(g.pitToPitCm, unit)}`,
+      g.lengthCm && `Length ${formatLength(g.lengthCm, unit)}`,
+      g.waistCm && `Waist ${formatLength(g.waistCm, unit)}`,
+    ].filter(Boolean) as string[];
+    const parts = [
+      flatParts.length ? `${flatParts.join(" · ")} (laid flat)` : "",
+      g.euSize ? `EU ${g.euSize}` : "",
+    ].filter(Boolean);
+    sizeText = parts.join(" · ");
+  }
+
   return (
     <>
       <div className="plate">
@@ -77,19 +107,10 @@ export function GarmentCard({ g }: { g: Piece }) {
       </div>
       <small>
         <i style={{ background: hex[colors.indexOf(g.primaryColor)] }} />
-        {title(g.slot)}
+        {slotLabel[g.slot] ?? title(g.slot)}
       </small>
       <h3>{g.name}</h3>
-      <span className="mono">
-        {[
-          g.pitToPitCm && g.pitToPitCm + "cm P2P",
-          g.lengthCm && g.lengthCm + "cm L",
-          g.waistCm && g.waistCm + "cm waist",
-          g.euSize && "EU " + g.euSize,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
+      {showSize && sizeText && <small className="size-line">{sizeText}</small>}
     </>
   );
 }

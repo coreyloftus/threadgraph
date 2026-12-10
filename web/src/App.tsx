@@ -11,25 +11,58 @@ import RecommendPage from "./pages/RecommendPage";
 import ClosetPage from "./pages/ClosetPage";
 import AddGarmentPage from "./pages/AddGarmentPage";
 import InsightsPage from "./pages/InsightsPage";
+
 const GraphExplorerPage = lazy(() => import("./pages/GraphExplorerPage"));
-const tabs = [
+
+const mainTabs = [
   ["/", "Outfits", Layers],
   ["/closet", "Closet", Shirt],
   ["/add", "Add", CirclePlus],
   ["/insights", "Insights", ChartNoAxesColumn],
-  ["/graph", "Graph", Network],
 ] as const;
+
+const graphTab = ["/graph", "Graph", Network] as const;
+
 export default function App() {
   const [path, P] = useState(location.pathname),
     [version, V] = useState(0);
   const { data, error } = useData<{ garments: Piece[] }>("garments", version);
+  const loading = !data && !error;
   const pieces = data?.garments ?? [];
   const reload = () => V((x) => x + 1);
+
+  function navigate(url: string) {
+    history.pushState(null, "", url);
+    P(url);
+    scrollTo(0, 0);
+  }
+
   useEffect(() => {
     const f = () => P(location.pathname);
     window.addEventListener("popstate", f);
     return () => window.removeEventListener("popstate", f);
   }, []);
+
+  const renderLink = ([url, label, Icon]: readonly [
+    string,
+    string,
+    typeof Layers,
+  ]) => (
+    <a
+      aria-current={url === path ? "page" : undefined}
+      key={url}
+      href={url}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        navigate(url);
+      }}
+    >
+      <Icon size={19} />
+      {label}
+    </a>
+  );
+
   return (
     <>
       <aside>
@@ -38,35 +71,25 @@ export default function App() {
           Threadgraph
         </div>
         <nav>
-          {tabs.map(([url, label, Icon]) => (
-            <a
-              aria-current={url === path ? "page" : undefined}
-              key={url}
-              href={url}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                e.preventDefault();
-                history.pushState(null, "", url);
-                P(url);
-                scrollTo(0, 0);
-              }}
-            >
-              <Icon size={19} />
-              {label}
-            </a>
-          ))}
+          {mainTabs.map(renderLink)}
+          <span className="nav-section">Under the hood</span>
+          {renderLink(graphTab)}
         </nav>
       </aside>
       <main>
         <div className="mast">
-          <span>Personal wardrobe</span>
-          <span>{pieces.length} pieces</span>
+          <span>My closet</span>
+          <span>
+            {loading
+              ? "Loading…"
+              : `${pieces.length} ${pieces.length === 1 ? "piece" : "pieces"}`}
+          </span>
         </div>
         {error && <p role="alert">{error}</p>}
         {path === "/closet" ? (
-          <ClosetPage {...{ pieces, reload }} />
+          <ClosetPage {...{ pieces, reload, loading }} />
         ) : path === "/add" ? (
-          <AddGarmentPage reload={reload} />
+          <AddGarmentPage reload={reload} navigate={navigate} />
         ) : path === "/insights" ? (
           <InsightsPage />
         ) : path === "/graph" ? (
@@ -74,7 +97,7 @@ export default function App() {
             <GraphExplorerPage />
           </Suspense>
         ) : (
-          <RecommendPage pieces={pieces} />
+          <RecommendPage pieces={pieces} navigate={navigate} />
         )}
       </main>
     </>

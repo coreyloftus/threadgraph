@@ -1,7 +1,9 @@
-import { useState } from "react";
 import { measurementNames, type Piece } from "../lib/api";
+import { useUnit, type Unit } from "../lib/units";
 import { Pills } from "./UI";
+
 type Key = keyof typeof measurementNames;
+
 export default function MeasurementGuide({
   g,
   set,
@@ -9,7 +11,7 @@ export default function MeasurementGuide({
   g: Partial<Piece>;
   set: (k: Key | "euSize", n: number | undefined) => void;
 }) {
-  const [unit, U] = useState("cm");
+  const [unit, setUnit] = useUnit();
   const bottom = g.slot === "bottom",
     top = ["base_top", "mid_layer", "outerwear"].includes(g.slot || "");
   const keys: Key[] = bottom
@@ -34,10 +36,18 @@ export default function MeasurementGuide({
       ];
   return (
     <section>
-      <div className="row">
-        <h2>Flat measurements</h2>
-        <Pills values={["cm", "in"]} selected={[unit]} change={U} />
+      <div className="row unit-pills">
+        <h3>Flat measurements</h3>
+        <Pills
+          values={["cm", "in"]}
+          selected={[unit]}
+          change={(v) => setUnit(v as Unit)}
+        />
       </div>
+      <p className="muted">
+        Optional. Lay the piece flat and measure straight across. Measurements
+        make layering picks more accurate.
+      </p>
       {(top || bottom) && (
         <svg
           className="guide"

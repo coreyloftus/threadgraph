@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { palette } from "../../../server/src/domain/colorTheory";
 import type { GarmentInput } from "../../../server/src/domain/types";
 export type Piece = GarmentInput & { id: string };
@@ -37,18 +37,22 @@ export async function api<T>(
     const e = await r.json().catch(() => ({}));
     throw new Error(e.details || e.error || r.statusText);
   }
-  return r.json();
+  return r.status === 204 ? (undefined as T) : r.json();
 }
 export function useData<T>(path: string, revision = 0) {
   const [data, set] = useState<T>();
   const [error, fail] = useState("");
+  const lastPath = useRef(path);
   useEffect(() => {
     let alive = true;
-    set(undefined);
+    if (lastPath.current !== path) {
+      set(undefined);
+      lastPath.current = path;
+    }
     fail("");
     api<T>(path)
       .then((v) => alive && set(v))
-      .catch((e) => alive && fail(e.message));
+      .catch((e) => alive && fail(e instanceof Error ? e.message : String(e)));
     return () => {
       alive = false;
     };
@@ -82,19 +86,25 @@ export type Outfit = {
   garments: Piece[];
   garmentIds: string[];
   score: Record<string, number>;
-  constraints: { matched: string[]; relaxed: string[] };
+  constraints: {
+    matched: string[];
+    relaxed: string[];
+    occasionMatches: number;
+    weatherMatches: number;
+    layerMatch: number;
+  };
   stylistNote: string;
   subgraph: Graph;
 };
 export const measurementNames = {
-  pitToPitCm: "Pit to pit",
+  pitToPitCm: "Chest (armpit to armpit)",
   shoulderCm: "Shoulder",
   lengthCm: "Length",
   sleeveCm: "Sleeve",
   waistCm: "Waist",
   riseCm: "Front rise",
   inseamCm: "Inseam",
-  hemOpeningCm: "Hem opening",
+  hemOpeningCm: "Leg opening",
 };
 
 export type Swatch = {

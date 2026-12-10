@@ -53,11 +53,15 @@ p {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 31px;
+  font-size: 28px;
+  line-height: 1.1;
+  white-space: nowrap;
 }
 .brand img {
-  width: 33px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
 }
 aside {
   padding: 14px 16px 0;
@@ -87,6 +91,27 @@ nav a[aria-current] {
   background: #ebefe8;
   color: #264b36;
   font-weight: 700;
+}
+.nav-section {
+  display: none;
+}
+.toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 4;
+  margin: 0;
+  background: #243e2f;
+  color: white;
+  border: 1px solid #284737;
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-size: 14px;
+  box-shadow: 0 10px 28px rgba(24, 24, 27, 0.2);
+}
+.toast:empty {
+  display: none;
 }
 .mast,
 .row,
@@ -175,7 +200,7 @@ button[aria-pressed="true"] {
 }
 button:disabled {
   opacity: 0.55;
-  cursor: wait;
+  cursor: default;
 }
 .primary {
   background: #284737;
@@ -203,7 +228,37 @@ button:disabled {
   gap: 12px;
 }
 .grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+}
+.grid .card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  margin-bottom: 0;
+}
+.grid .card .tile {
+  flex: 1;
+}
+.grid .card .card-action {
+  width: 100%;
+  margin-top: 8px;
+}
+.away .plate {
+  opacity: 0.45;
+}
+.status-chip {
+  align-self: flex-start;
+  border-radius: 99px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.size-line {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #65665c;
+  line-height: 1.35;
 }
 .plate {
   aspect-ratio: 1.25;
@@ -271,12 +326,23 @@ details {
   border-top: 1px solid #e7e3da;
   margin-top: 12px;
 }
+.card > details:first-child {
+  border-top: 0;
+  margin-top: 0;
+}
+.card > details:first-child > summary {
+  padding: 4px 0;
+}
 .graph,
 .guide {
-  height: 310px;
+  height: 340px;
   width: 100%;
   background: #f8f7f1;
   border-radius: 10px;
+  border: 1px solid #e7e3da;
+}
+.graph-tall {
+  height: 380px;
 }
 .guide {
   height: 170px;
@@ -363,7 +429,7 @@ td {
   aside {
     position: fixed;
     inset: 0 auto 0 0;
-    width: 210px;
+    width: 220px;
     border-right: 1px solid #dad7cd;
     background: #f0efe7;
     padding: 28px 20px;
@@ -386,8 +452,28 @@ td {
   nav a[aria-current] {
     background: #dde6d8;
   }
+  .nav-section {
+    display: block;
+    margin-top: 16px;
+    padding: 12px 12px 4px;
+    border-top: 1px solid #dad7cd;
+    color: #6b6a60;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .toast {
+    bottom: 24px;
+    left: auto;
+    right: 24px;
+    max-width: 360px;
+  }
+  .graph-tall {
+    height: 540px;
+  }
   main {
-    margin-left: 210px;
+    margin-left: 220px;
     padding: 28px clamp(24px, 4vw, 76px) 60px;
   }
   .pieces {
@@ -463,6 +549,9 @@ td {
 .edge-legend i {
   width: 1rem;
   height: 3px;
+  border-radius: 2px;
+  border: 0;
+  margin-right: 0;
 }
 .edit-layout {
   display: grid;
@@ -653,8 +742,22 @@ td {
 .profile-widget {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  font-size: 0.85rem;
+  gap: 0.85rem;
+  font-size: 0.88rem;
+}
+.profile-strip {
+  padding: 14px clamp(15px, 2vw, 24px);
+}
+.profile-copy {
+  flex: 1;
+  min-width: 0;
+}
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+  flex-wrap: wrap;
 }
 .profile-widget small {
   display: block;
@@ -663,10 +766,13 @@ td {
   width: 44px;
   height: 56px;
   object-fit: cover;
+  border-radius: 6px;
 }
 .profile-widget label {
   position: relative;
   display: inline-block;
+  margin: 0;
+  color: #284737;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -679,6 +785,257 @@ td {
 }
 .profile-widget label:focus-within {
   outline: 2px solid;
+}
+.best-match {
+  background: #e1eee4;
+  color: #25523c;
+  border-radius: 99px;
+  padding: 4px 11px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.weather-hint {
+  margin-top: 6px;
+  color: #65665c;
+}
+.results-head {
+  scroll-margin-top: 20px;
+}
+.stylist-note {
+  margin: 12px 0;
+}
+.stylist-note h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5c6159;
+  margin: 0 0 4px;
+}
+.stylist-note p {
+  margin: 0;
+}
+.card-feedback {
+  margin-top: 8px;
+  color: #264b36;
+  font-weight: 500;
+}
+.clash-box {
+  margin-top: 12px;
+  padding: 12px;
+  background: #f8f7f2;
+  border: 1px solid #e7e3da;
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+}
+.clash-box label {
+  margin: 0;
+}
+.score-details {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e7e3da;
+  margin-bottom: 14px;
+}
+.more-outfits {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 18px;
+}
+.text-link {
+  color: #284737;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.manual-entry {
+  text-align: center;
+  margin: -4px 0 16px;
+}
+.link-button {
+  background: transparent;
+  border: 0;
+  color: #284737;
+  text-decoration: underline;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+.link-button:hover {
+  color: #193125;
+}
+.inline-banner {
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.success-card {
+  border-left: 3px solid #284737;
+}
+.form-group {
+  border: 0;
+  border-top: 1px solid #e7e3da;
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+}
+.form-group:first-of-type {
+  border-top: 0;
+  margin-top: 10px;
+  padding-top: 4px;
+}
+.form-group legend {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: #18181b;
+  padding: 0 8px 0 0;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.swatch-pill {
+  padding: 7px 10px;
+}
+.swatch-pill i {
+  margin-right: 0;
+  width: 15px;
+  height: 15px;
+}
+.unit-row {
+  margin: 12px 0;
+}
+.unit-row .pills button,
+.unit-pills .pills button {
+  text-transform: none;
+}
+.connection-row {
+  padding: 6px 0;
+  border-bottom: 1px solid #f0ede5;
+  margin: 0;
+}
+.danger-zone {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e7e3da;
+}
+.danger {
+  color: #9b2c2c;
+  border-color: #e4b4b4;
+  background: #fff9f9;
+}
+.danger:hover {
+  border-color: #b84444;
+  background: #fdf0f0;
+}
+.gap-item {
+  padding: 12px 0;
+  border-top: 1px solid #eeebe3;
+}
+.gap-item:first-of-type {
+  border-top: 0;
+  padding-top: 4px;
+}
+.gap-item p {
+  margin: 4px 0;
+}
+.plain-list {
+  list-style: disc;
+  padding-left: 20px;
+  margin: 8px 0 0;
+}
+.plain-list li {
+  margin: 4px 0;
+}
+.graph-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.graph-presets button {
+  border-radius: 99px;
+  font-weight: 600;
+}
+.filter-groups {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.group-caption {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #65665c;
+  margin-bottom: 6px;
+}
+.relation-pills button {
+  text-transform: none;
+  gap: 5px;
+}
+.relation-pills i {
+  margin-right: 0;
+  width: 9px;
+  height: 9px;
+  border: 0;
+}
+.graph-summary {
+  margin: 8px 0 12px;
+}
+.graph-inspector {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: #faf9f5;
+  border: 1px solid #e7e3da;
+  border-radius: 10px;
+}
+.graph-inspector p {
+  margin: 6px 0;
+}
+.relation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #eef2eb;
+  color: #264b36;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.relation-badge i {
+  margin-right: 0;
+  width: 8px;
+  height: 8px;
+  border: 0;
+}
+.inspector-list {
+  list-style: disc;
+  padding-left: 18px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.raw-data {
+  margin-top: 10px;
+}
+.raw-data summary {
+  padding: 8px 0;
+  font-size: 12px;
+  color: #65665c;
+}
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  button:not(.swatch-pill):not(.swatch-chip) {
+    min-height: 44px;
+  }
+  .swatch-pill {
+    min-height: 36px;
+    min-width: 36px;
+  }
 }
 @media (max-width: 620px) {
   .studio-head {

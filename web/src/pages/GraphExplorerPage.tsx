@@ -1,8 +1,42 @@
 import { useMemo, useState } from "react";
 import { api, useData, type Graph, type Metrics } from "../lib/api";
-import { Pills, CypherDrawer } from "../components/UI";
+import { errorText, getRelation } from "../lib/labels";
+import { CypherDrawer } from "../components/UI";
 import SubgraphView from "../components/SubgraphView";
-const presets = {
+
+const viewPresets: {
+  id: string;
+  label: string;
+  description: string;
+  types: string[];
+}[] = [
+  {
+    id: "fit",
+    label: "How pieces fit",
+    description: "Layering, silhouette balance, and outfit pairings",
+    types: ["LAYERS_OVER", "PROPORTION_PAIRS", "PAIRS_WITH"],
+  },
+  {
+    id: "style",
+    label: "Colors & style",
+    description: "Colors, harmonies, occasions, and weather bands",
+    types: ["HAS_COLOR", "HARMONIZES_WITH", "SUITS", "WEIGHT_FOR"],
+  },
+  {
+    id: "history",
+    label: "Wear history",
+    description: "Logged outfits, liked pairs, wear dates, and clashes",
+    types: [
+      "WORN_WITH",
+      "USER_LIKES_PAIR",
+      "CLASHES_WITH",
+      "INCLUDES",
+      "WORN_ON",
+    ],
+  },
+];
+
+const cypherPresets = {
   "Winter layering":
     "MATCH (o:Garment {slot:'outerwear'})-[a:LAYERS_OVER]->(m:Garment {slot:'mid_layer'})-[b:LAYERS_OVER]->(t:Garment) RETURN o.name AS outerwear,m.name AS mid,t.name AS base,a.chestEaseCm AS outerEase,b.chestEaseCm AS midEase ORDER BY outerEase DESC LIMIT 30",
   "Most versatile":
@@ -14,11 +48,13 @@ const presets = {
   "Recent wear":
     "MATCH (g:Garment)<-[:INCLUDES]-(o:Outfit)-[:WORN_ON]->(w:WearEvent) RETURN w.date AS date,w.occasion AS occasion,collect(g.name) AS garments ORDER BY date DESC LIMIT 10",
 };
+
 type Result = Metrics & {
   rows: Record<string, unknown>[];
   columns: string[];
   truncated: boolean;
 };
+
 export default function GraphExplorerPage() {
   const { data, error } = useData<Graph & { relationshipTypes: string[] }>(
     "graph/overview",
@@ -27,13 +63,12 @@ export default function GraphExplorerPage() {
       "LAYERS_OVER",
       "PROPORTION_PAIRS",
       "PAIRS_WITH",
-      "WORN_WITH",
-      "CLASHES_WITH",
     ]),
-    [q, Q] = useState(presets["Winter layering"]),
+    [q, Q] = useState(cypherPresets["Winter layering"]),
     [result, R] = useState<Result>(),
     [executed, X] = useState(""),
     [msg, M] = useState("");
+
   const graph = useMemo(() => {
     if (!data) return;
     const edges = data.edges.filter((e) => enabled.includes(e.type));
@@ -45,6 +80,7 @@ export default function GraphExplorerPage() {
       ),
     };
   }, [data, enabled]);
+
   async function run(query: string) {
     M("Running query…");
     Q(query);
@@ -54,41 +90,119 @@ export default function GraphExplorerPage() {
       M("");
     } catch (e) {
       R(undefined);
-      M(String(e));
+      M(errorText(e));
     }
   }
+
+  const allTypes = data?.relationshipTypes ?? [];
+  const fitTypes = allTypes.filter((t) => getRelation(t).group === "fit");
+  const contextTypes = allTypes.filter(
+    (t) => getRelation(t).group === "context",
+  );
+
+  function isPresetActive(types: string[]) {
+    const present = types.filter((t) => allTypes.includes(t));
+    return (
+      present.length > 0 &&
+      present.length === enabled.length &&
+      present.every((t) => enabled.includes(t))
+    );
+  }
+
+  function toggleType(t: string) {
+    S(enabled.includes(t) ? enabled.filter((v) => v !== t) : [...enabled, t]);
+  }
+
   return (
     <>
       <header>
         <h1>Graph explorer</h1>
-        <p>Inspect the relationships behind your wardrobe.</p>
+        <p>A map of how your clothes connect. This view is for the curious.</p>
       </header>
       <section className="card">
         <h2>Closet graph</h2>
-        {error}
+        {error && <p role="alert">{error}</p>}
         {data && graph && (
           <>
-            <Pills
-              values={data.relationshipTypes}
-              selected={data.relationshipTypes.filter((x) =>
-                enabled.includes(x),
+            <div className="graph-presets" role="group" aria-label="Quick views">
+              {viewPresets.map((preset) => (
+                <button
+                  type="button"
+                  key={preset.id}
+                  aria-pressed={isPresetActive(preset.types)}
+                  title={preset.description}
+                  onClick={() =>
+                    S(preset.types.filter((t) => allTypes.includes(t)))
+                  }
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="filter-groups">
+              {fitTypes.length > 0 && (
+                <div>
+                  <small className="group-caption">How pieces fit &amp; pair</small>
+                  <div className="pills relation-pills">
+                    {fitTypes.map((t) => {
+                      const info = getRelation(t);
+                      return (
+                        <button
+                          type="button"
+                          key={t}
+                          aria-pressed={enabled.includes(t)}
+                          title={`${t} — ${info.description}`}
+                          onClick={() => toggleType(t)}
+                        >
+                          <i style={{ background: info.color }} />
+                          {info.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
-              change={(x) =>
-                S(
-                  enabled.includes(x)
-                    ? enabled.filter((v) => v !== x)
-                    : [...enabled, x],
-                )
-              }
-            />
-            <SubgraphView graph={graph} />
+              {contextTypes.length > 0 && (
+                <div>
+                  <small className="group-caption">Attributes &amp; history</small>
+                  <div className="pills relation-pills">
+                    {contextTypes.map((t) => {
+                      const info = getRelation(t);
+                      return (
+                        <button
+                          type="button"
+                          key={t}
+                          aria-pressed={enabled.includes(t)}
+                          title={`${t} — ${info.description}`}
+                          onClick={() => toggleType(t)}
+                        >
+                          <i style={{ background: info.color }} />
+                          {info.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p className="muted graph-summary">
+              {enabled.length === 0
+                ? "Pick at least one connection type above to see links."
+                : `Showing ${graph.edges.length} ${graph.edges.length === 1 ? "connection" : "connections"} across ${graph.nodes.length} items: ${enabled
+                    .map((t) => getRelation(t).label)
+                    .join(", ")}.`}
+            </p>
+
+            <SubgraphView graph={graph} tall />
           </>
         )}
       </section>
       <section className="card">
         <h2>Live Cypher console</h2>
         <div className="pills">
-          {Object.entries(presets).map(([label, v]) => (
+          {Object.entries(cypherPresets).map(([label, v]) => (
             <button
               disabled={msg === "Running query…"}
               onClick={() => run(v)}
@@ -110,7 +224,7 @@ export default function GraphExplorerPage() {
         >
           Run query
         </button>
-        <p role="status">{msg}</p>
+        {msg && <p role="status">{msg}</p>}
         {result && (
           <>
             <div className="tablewrap">

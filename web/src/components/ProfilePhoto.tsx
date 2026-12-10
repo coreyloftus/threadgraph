@@ -4,6 +4,8 @@ import {
   uploadProfilePhoto,
   deleteProfilePhoto,
 } from "../lib/api";
+import { errorText } from "../lib/labels";
+
 export default function ProfilePhoto({ changed }: { changed: () => void }) {
   const [url, set] = useState<string | null>(null),
     [busy, wait] = useState(true),
@@ -12,7 +14,7 @@ export default function ProfilePhoto({ changed }: { changed: () => void }) {
     let live = true;
     getProfilePhoto()
       .then((p) => live && set(p.photoUrl))
-      .catch((e) => live && fail(String(e)))
+      .catch((e) => live && fail(errorText(e)))
       .finally(() => live && wait(false));
     return () => {
       live = false;
@@ -28,7 +30,7 @@ export default function ProfilePhoto({ changed }: { changed: () => void }) {
       );
       changed();
     } catch (e) {
-      fail(String(e));
+      fail(errorText(e));
     } finally {
       wait(false);
     }
@@ -36,27 +38,29 @@ export default function ProfilePhoto({ changed }: { changed: () => void }) {
   return (
     <div className="profile-widget">
       {url && <img src={url} alt="Your try-on reference" />}
-      <div>
-        <strong>Your Try-On Photo</strong>
-        <small>Stored locally only · optional</small>
-        <label>
-          Upload photo
-          <input
-            disabled={busy}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void update(file);
-            }}
-          />
-        </label>{" "}
-        {url && (
-          <button disabled={busy} onClick={() => update()}>
-            Remove
-          </button>
-        )}
+      <div className="profile-copy">
+        <strong>See outfits on you (optional)</strong>
+        <small>The photo stays on this device. Needs the optional AI key.</small>
+        <div className="profile-actions">
+          <label>
+            {url ? "Change photo" : "Upload photo"}
+            <input
+              disabled={busy}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void update(file);
+              }}
+            />
+          </label>
+          {url && (
+            <button disabled={busy} onClick={() => update()}>
+              Remove
+            </button>
+          )}
+        </div>
         {error && <small role="alert">{error}</small>}
       </div>
     </div>
