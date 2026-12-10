@@ -3,6 +3,7 @@ import {
   Layers,
   Shirt,
   CirclePlus,
+  ShoppingBag,
   ChartNoAxesColumn,
   Network,
 } from "lucide-react";
@@ -10,6 +11,7 @@ import { useData, type Piece } from "./lib/api";
 import RecommendPage from "./pages/RecommendPage";
 import ClosetPage from "./pages/ClosetPage";
 import AddGarmentPage from "./pages/AddGarmentPage";
+import FittingRoomPage from "./pages/FittingRoomPage";
 import InsightsPage from "./pages/InsightsPage";
 
 const GraphExplorerPage = lazy(() => import("./pages/GraphExplorerPage"));
@@ -17,6 +19,7 @@ const GraphExplorerPage = lazy(() => import("./pages/GraphExplorerPage"));
 const mainTabs = [
   ["/", "Outfits", Layers],
   ["/closet", "Closet", Shirt],
+  ["/try", "Try on", ShoppingBag],
   ["/add", "Add", CirclePlus],
   ["/insights", "Insights", ChartNoAxesColumn],
 ] as const;
@@ -88,6 +91,8 @@ export default function App() {
         {error && <p role="alert">{error}</p>}
         {path === "/closet" ? (
           <ClosetPage {...{ pieces, reload, loading }} />
+        ) : path === "/try" ? (
+          <FittingRoomPage reload={reload} navigate={navigate} />
         ) : path === "/add" ? (
           <AddGarmentPage reload={reload} navigate={navigate} />
         ) : path === "/insights" ? (

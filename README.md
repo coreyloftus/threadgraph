@@ -67,6 +67,12 @@ RETURN base.name, shell.name, similarity, length(path)
 ORDER BY similarity DESC LIMIT 10
 ```
 
+**Fitting room (try before you buy).** Open **Try on** (`/try`), pick the Navy Unstructured Blazer, and move from Size S (57 cm) to XL (60.5 cm). Each change runs inside a rolled-back Relate transaction (~65–97 ms): both the graph traversal and the 256-dim vector index see the uncommitted garment, unlocked outfits jump from **54 to 288** as sweater layering edges snap on, blocked sweaters show the exact shortfall in cm/in, and Relate rolls back with zero bytes written (invisible to any live WAL-following MCP agent).
+
+![Threadgraph Fitting Room rolled-back Relate what-if](docs/fitting-room.png)
+
+**Borrow a closet (`.rl` portability).** Switch to **Borrow a closet (.rl)** on `/try` and click **Open Sam's Closet (demo .rl)** (backed by the committed `data/friend-closet.rl`) or upload any `.rl` file. Threadgraph opens both embedded Relate stores in one process (the friend's file read-only), runs each borrowed piece in a rolled-back transaction against your closet, and leaves both `.rl` files unchanged. Click **Download my closet (.rl)** (`GET /api/closet.rl`) to share your own closet as a single file.
+
 **Gap finder.** The service runs `UNWIND $items AS item CREATE (g:Garment:Virtual) SET g += item` inside a rolled-back transaction. It computes the candidate’s real edges, enumerates complete paths that include it, and counts distinct outfits before returning its measurements.
 
 **Capsule packing.** The catalog query gets full compatible paths for the requested occasion and weather cells. Its per-path score includes this subquery:

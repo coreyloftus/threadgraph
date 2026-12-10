@@ -18,6 +18,8 @@ import { insightsRoutes } from "./routes/insights.js";
 import { graphRoutes } from "./routes/graph.js";
 import { OutfitService } from "./services/outfitService.js";
 import { InsightsService } from "./services/insightsService.js";
+import { FittingRoomService } from "./services/fittingRoomService.js";
+import { fittingRoomRoutes } from "./routes/fittingRoom.js";
 export function createApp(service = new GarmentService()) {
   const app = new Hono();
   app.get("/api/health", (c) => c.json({ status: "ok" }));
@@ -32,6 +34,10 @@ export function createApp(service = new GarmentService()) {
   );
   app.route("/api/graph", graphRoutes(service.store));
   app.route("/api/profile", profileRoutes(service.photoDir));
+  app.route(
+    "/api",
+    fittingRoomRoutes(new FittingRoomService(service.store, service.photoDir)),
+  );
   for (const route of ["/photos/:file", "/photos/lookbooks/:file"] as const)
     app.get(route, async (c) => {
       const name = c.req.param("file");
@@ -61,7 +67,7 @@ export function createApp(service = new GarmentService()) {
     "/sw.js",
   ])
     app.get(path, serveStatic({ root: join(root, "web/dist") }));
-  for (const path of ["/", "/closet", "/add", "/insights", "/graph"])
+  for (const path of ["/", "/closet", "/add", "/try", "/insights", "/graph"])
     app.get(path, serveStatic({ path: join(root, "web/dist/index.html") }));
   app.onError((error, c) => {
     if (error instanceof HTTPException)

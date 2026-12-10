@@ -2,15 +2,20 @@ import type { GarmentInput as G } from "./types.js";
 import { harmony } from "./colorTheory.js";
 const relaxed = (g: G) => g.fit === "relaxed" || g.fit === "oversized";
 const top = (g: G) => ["mid_layer", "base_top", "outerwear"].includes(g.slot);
+export function layerEaseBounds(
+  outerSlot: G["slot"],
+  innerSlot: G["slot"],
+): readonly [number, number, number, number] | null {
+  if (outerSlot === "mid_layer" && innerSlot === "base_top")
+    return [1.5, 10, 2.5, 6];
+  if (outerSlot === "outerwear" && innerSlot === "mid_layer")
+    return [2.5, 12, 4, 8];
+  if (outerSlot === "outerwear" && innerSlot === "base_top")
+    return [3, 14, 3, 14];
+  return null;
+}
 export function layersOver(outer: G, inner: G) {
-  const bounds =
-    outer.slot === "mid_layer" && inner.slot === "base_top"
-      ? [1.5, 10, 2.5, 6]
-      : outer.slot === "outerwear" && inner.slot === "mid_layer"
-        ? [2.5, 12, 4, 8]
-        : outer.slot === "outerwear" && inner.slot === "base_top"
-          ? [3, 14, 3, 14]
-          : null;
+  const bounds = layerEaseBounds(outer.slot, inner.slot);
   if (!bounds || outer.pitToPitCm == null || inner.pitToPitCm == null)
     return null;
   const ease = outer.pitToPitCm - inner.pitToPitCm;
