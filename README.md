@@ -67,6 +67,10 @@ RETURN base.name, shell.name, similarity, length(path)
 ORDER BY similarity DESC LIMIT 10
 ```
 
+**Mix & Match Flipbook (`POST /api/outfits/flipbook`).** Switch to **Mix & Match Flipbook** on **Outfits** to flip horizontal garment bands — hat on top, **outer Coat arrows + inner Shirt arrows** (plus inline **Sweater** and **Tie / Scarf** steppers) on the torso, pants in the middle, and shoes on the bottom. With **Graph-matched only** locked on, every arrow cycles only pieces Relate proves fit and harmonize (`LAYERS_OVER`, `PROPORTION_PAIRS`, `PAIRS_WITH`, zero `CLASHES_WITH`) in ~1–2 ms; unlock **Free mix** to experiment freely and see live chest-ease or clash warnings.
+
+![Threadgraph Mix and Match Flipbook Studio](docs/flipbook-studio.png)
+
 **Fitting room (Poshmark/Depop buy checker + live size slider).** Open **Try on** (`/try`) to paste/upload a Poshmark or Depop screenshot or describe a find in plain English (with flat measurements in inches or cm). `POST /api/try-on/evaluate` extracts the garment, runs a rolled-back Relate transaction (~65–97 ms), and returns a graph-backed **Buy Confidence (0–100%)** verdict showing whether it is a missing piece, how many pieces and outfits it maps to, any physical fit conflicts, and vector similarity against pieces you already own. Or pick the Navy Unstructured Blazer from the shop rack and slide from Size S (57 cm) to XL (60.5 cm) to watch unlocked outfits jump from **54 to 288** with zero bytes written.
 
 ![Threadgraph Fitting Room rolled-back Relate what-if](docs/fitting-room.png)

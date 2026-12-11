@@ -11,8 +11,9 @@ import {
 } from "../lib/api";
 import { capitalize, errorText, weatherHint } from "../lib/labels";
 import { Pills, CypherDrawer, Timing } from "../components/UI";
-import { CloudRain, Sparkles } from "lucide-react";
+import { CloudRain, Layers, Shuffle, Sparkles } from "lucide-react";
 import OutfitCard from "../components/OutfitCard";
+import FlipbookStudio from "../components/FlipbookStudio";
 
 type Request = {
   prompt: string;
@@ -74,6 +75,9 @@ export default function RecommendPage({
   pieces: Piece[];
   navigate: (url: string) => void;
 }) {
+  const [studioMode, setStudioMode] = useState<"recommend" | "flipbook">(
+    "recommend",
+  );
   const [photoRevision, refreshPhoto] = useState(0);
   const [startReq] = useState<Request>(loadInitialRequest);
   const [form, set] = useState<Request>(startReq),
@@ -185,6 +189,30 @@ export default function RecommendPage({
           <p>Build a look around your plans and your measurements.</p>
         </div>
       </header>
+      <div className="mode-switch" role="tablist">
+        <button
+          role="tab"
+          aria-selected={studioMode === "recommend"}
+          aria-pressed={studioMode === "recommend"}
+          onClick={() => setStudioMode("recommend")}
+        >
+          <Layers size={16} />
+          Outfit picks
+        </button>
+        <button
+          role="tab"
+          aria-selected={studioMode === "flipbook"}
+          aria-pressed={studioMode === "flipbook"}
+          onClick={() => setStudioMode("flipbook")}
+        >
+          <Shuffle size={16} />
+          Mix &amp; Match Flipbook
+        </button>
+      </div>
+      {studioMode === "flipbook" ? (
+        <FlipbookStudio pieces={pieces} />
+      ) : (
+        <>
       <section className="card composer">
         <label htmlFor="prompt">What are you dressing for?</label>
         <input
@@ -314,6 +342,8 @@ export default function RecommendPage({
             </div>
           )}
           <CypherDrawer query={result.cypher} m={result.engineMetrics} />
+        </>
+      )}
         </>
       )}
     </>

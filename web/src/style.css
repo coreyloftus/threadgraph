@@ -1391,3 +1391,259 @@ td {
   color: #8f2d2d;
   border-color: #e4c1c1;
 }
+
+/* Split-Band Mix & Match Flipbook Studio */
+.flipbook-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flipbook-bar {
+  padding: 12px 16px;
+}
+.flipbook-bar .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.flipbook-bar h2 {
+  font-size: 24px;
+  line-height: 1.1;
+  margin: 0;
+}
+.flipbook-bar .muted {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.flipbook-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .flipbook-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.flipbook-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #f5f2ea;
+  padding: 12px;
+}
+.flip-band {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.band-frame {
+  flex: 1;
+  background: white;
+  border: 2px solid #d9d3c4;
+  border-radius: 12px;
+  padding: 5px 10px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+.torso-frame {
+  border-color: #254435;
+  box-shadow: 0 4px 14px rgba(37, 68, 53, 0.08);
+}
+.torso-top-bar {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.band-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #4f5750;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.band-svg {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.band-head .band-svg {
+  height: 66px;
+}
+.torso-svg {
+  height: 168px;
+}
+.band-legs .band-svg {
+  height: 136px;
+}
+.band-shoes .band-svg {
+  height: 54px;
+}
+.flip-arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 42px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  border: 1px solid #d5cfc1;
+  background: white;
+  color: #1f3a2c;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.flip-arrow:hover {
+  background: #e9f0e7;
+  border-color: #254435;
+}
+.flip-arrow.outer-arrow {
+  background: #203b2e;
+  border-color: #203b2e;
+  color: #f7f5f0;
+  min-width: 48px;
+}
+.flip-arrow.outer-arrow:hover {
+  background: #2c513f;
+}
+.flip-arrow.inner-arrow {
+  background: #eef4ec;
+  border-color: #b7cdb9;
+  color: #1f3a2c;
+  min-width: 46px;
+}
+.torso-sub-controls {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px dashed #e2ddd0;
+}
+.mini-stepper {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: #faf9f5;
+  border: 1px solid #e4dfd3;
+  border-radius: 8px;
+  padding: 3px 5px;
+  font-size: 11px;
+}
+.mini-stepper span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-stepper button {
+  flex-shrink: 0;
+  padding: 3px;
+  min-height: 24px;
+  border-radius: 6px;
+}
+.flipbook-sidebar {
+  position: static;
+  width: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.flip-verdict.ok {
+  border-left: 5px solid #254435;
+  background: #eff5ee;
+}
+.flip-verdict.warn {
+  border-left: 5px solid #b46a1f;
+  background: #fdf6ec;
+}
+.flip-score {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 40px;
+  line-height: 1;
+  color: #203b2e;
+}
+.flip-proofs,
+.flip-issues {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.flip-issues {
+  color: #8a4b10;
+}
+.flip-wearing {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.flip-wearing li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #eeeae0;
+}
+.flip-wearing li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.flip-wearing strong {
+  display: block;
+  font-size: 13.5px;
+}
+@media (max-width: 620px) {
+  .flipbook-stage {
+    padding: 8px;
+  }
+  .flip-band {
+    gap: 4px;
+  }
+  .flip-arrow,
+  .flip-arrow.outer-arrow,
+  .flip-arrow.inner-arrow {
+    min-width: 30px;
+    padding: 4px 2px;
+    font-size: 8.5px;
+  }
+  .band-frame {
+    padding: 5px 6px 4px;
+  }
+  .torso-svg {
+    height: 146px;
+  }
+}

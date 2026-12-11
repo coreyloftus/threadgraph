@@ -142,5 +142,19 @@ describe("FittingRoomService & Borrow a Closet", () => {
     expect(sim.receipt.rolledBack).toBe(true);
     expect(sim.receipt.nodesInside).toBe(sim.receipt.nodesBefore - 1);
     expect(sim.receipt.nodesBefore).toBe(sim.receipt.nodesAfter);
+
+    const flipRes = await app.request("/api/outfits/flipbook", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ shuffle: true }),
+    });
+    expect(flipRes.status).toBe(200);
+    const flip = (await flipRes.json()) as {
+      verdict: { coordinated: boolean; score: number };
+      compatible: { outerwear: string[]; base_top: string[]; bottom: string[]; footwear: string[] };
+    };
+    expect(flip.verdict.coordinated).toBe(true);
+    expect(flip.compatible.base_top.length).toBeGreaterThan(0);
+    expect(flip.compatible.bottom.length).toBeGreaterThan(0);
   });
 });
