@@ -54,7 +54,9 @@ Outfit  --INCLUDES---> Garment
 
 The 58.5 cm Harrington and 58 cm zip hoodie leave only 0.5 cm of flat chest ease. That pair misses the 2.5 cm outer-over-mid minimum. The same jacket’s 64 cm length earns a high-rise proportion match with the 31 cm-rise olive chinos.
 
-## How Relate powers connected context
+## How it uses Relate
+
+**Storage mode (persistent directory + single-file `.rl` bundles).** Threadgraph runs on an embedded local Relate directory store (`data/wardrobe/`) at runtime so the web app and live read-only MCP follower (`relate serve --read-only=live --mcp`) share one WAL with zero external server. It also exports portable single-file `.rl` bundles (`data/demo-wardrobe.rl` and `data/friend-closet.rl`) so judges can inspect the 66-node / 763-relationship graph directly and users can borrow or share a closet as one file.
 
 **Outfit ranking.** The vector index retrieves available bases. The same query traverses measured layers, checks trouser and footwear compatibility, excludes clashes, and scores the remaining paths. This executable fragment accepts the app’s 256-dimensional `$queryVector`. Each result page exposes the full executed query and engine timings.
 
