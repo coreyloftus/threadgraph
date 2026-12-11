@@ -2,6 +2,8 @@
 
 Threadgraph builds outfits from the clothes you own and their flat measurements — powered solely by embedded **Relate by Neo4j**. Try a rainy autumn coffee date, open **Outfits → Your outfits → See the scores and connections → Inspect a connection**, and select a **Layers over** edge to see the exact chest ease behind the pick.
 
+**Demo video (1:57):** [Watch on YouTube](https://youtu.be/wtTh8QEY75A)
+
 ![Threadgraph Outfit Studio with selected Relate Layers over edge](docs/hero-outfit.png)
 
 ## 30-second quickstart
